@@ -1,0 +1,81 @@
+import { useEffect, useRef, useState } from 'react'
+import { Heat, Tracker, detectPersons, loadDetector, regionCounts, type Track } from '../lib/detector'
+import { addMeasurement, getState, useStore } from '../lib/store'
+import type { Source } from '../lib/types'
+
+export interface FrameStats { count: number; fps: number; regions: number[]; tracks: Track[]; inferMs: number; frames: number; t: number; uniqueIds: number }
+
+/** Video + canvas overlay that runs real COCO-SSD person detection, tracking, region counting and heatmap. */
+export function DetectorView({ stream, src, running, cameraId, source, onStats, onEnded, loop = false, testid, controls = false }: {
+  stream?: MediaStream | null; src?: string; running: boolean; cameraId?: string; source: Source; onStats?: (s: FrameStats) => void; onEnded?: () => void; loop?: boolean; testid?: string; controls?: boolean
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null); const canvasRef = useRef<HTMLCanvasElement>(null)
+  const settings = useStore((s) => s.settings)
+  const [status, setStatus] = useState<'loading-model' | 'ready' | 'error'>('loading-model')
+  const [err, setErr] = useState(''); const [stats, setStats] = useState<FrameStats | null>(null)
+  const runRef = useRef(running); runRef.current = running
+  const cbRef = useRef(onStats); cbRef.current = onStats
+
+  useEffect(() => { loadDetector(settings.modelBase).then(() => setStatus('ready')).catch((e) => { setStatus('error'); setErr(String(e?.message || e)) }) }, [settings.modelBase])
+  useEffect(() => { const v = videoRef.current!; if (stream) { v.srcObject = stream; v.play().catch(() => {}) } else if (!src) v.srcObject = null }, [stream, src])
+
+  useEffect(() => {
+    if (status !== 'ready') return
+    let alive = true; const tracker = new Tracker(); const heat = new Heat(); let last = performance.now(); let fps = 0; let lastSample = 0; let frames = 0
+    const tick = async () => {
+      if (!alive) return
+      const v = videoRef.current, c = canvasRef.current
+      const st = getState().settings
+      if (v && c && runRef.current && v.readyState >= 2 && !v.paused && !v.ended && v.videoWidth) {
+        const t0 = performance.now()
+        try {
+          const dets = await detectPersons(v, st.minConfidence)
+          const t1 = performance.now(); const dt = t1 - last; last = t1; fps = fps ? fps * 0.8 + (1000 / dt) * 0.2 : 1000 / dt; frames++
+          const W = v.videoWidth, H = v.videoHeight
+          const tracks = tracker.update(dets)
+          const regions = regionCounts(dets, W, H, st.gridRows, st.gridCols)
+          heat.add(dets, W, H)
+          draw(c, W, H, tracks, regions, st.gridRows, st.gridCols, st.showHeatmap ? heat.render() : null)
+          const s: FrameStats = { count: dets.length, fps, regions, tracks, inferMs: t1 - t0, frames, t: v.currentTime, uniqueIds: tracker.nextId - 1 }
+          setStats(s); cbRef.current?.(s)
+          if (cameraId && t1 - lastSample >= st.sampleEveryMs) { lastSample = t1; addMeasurement({ cameraId, count: dets.length, source, regions, grid: [st.gridRows, st.gridCols], fps }) }
+        } catch (e) { setErr(String((e as Error)?.message || e)) }
+      } else if (!runRef.current && c) { c.getContext('2d')?.clearRect(0, 0, c.width, c.height); last = performance.now() }
+      setTimeout(tick, st.detectIntervalMs)
+    }
+    tick(); return () => { alive = false }
+  }, [status, cameraId, source])
+
+  return <div className="relative overflow-hidden rounded-xl bg-black" data-testid={testid}>
+    <video ref={videoRef} src={src} muted playsInline loop={loop} controls={controls} autoPlay={!!stream} crossOrigin="anonymous" onEnded={onEnded} className="block aspect-video w-full object-contain" data-testid={testid ? testid + '-video' : undefined} />
+    <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full object-contain" style={controls ? { height: 'calc(100% - 40px)' } : undefined} />
+    <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap gap-1.5 font-mono text-[11px]">
+      {status === 'loading-model' && <span className="rounded bg-black/70 px-2 py-0.5 text-sky-300">Loading AI model…</span>}
+      {status === 'error' && <span className="rounded bg-red-900/80 px-2 py-0.5 text-red-200">Model error: {err}</span>}
+      {status === 'ready' && running && stats && <>
+        <span className="rounded bg-black/70 px-2 py-0.5 text-emerald-300" data-testid={testid ? testid + '-count' : undefined} data-count={stats.count}>PEOPLE {stats.count}</span>
+        <span className="rounded bg-black/70 px-2 py-0.5 text-sky-300" data-testid={testid ? testid + '-fps' : undefined}>FPS {stats.fps.toFixed(1)}</span>
+        <span className="rounded bg-black/70 px-2 py-0.5 text-slate-300">{stats.inferMs.toFixed(0)} ms</span>
+      </>}
+    </div>
+  </div>
+}
+
+function draw(c: HTMLCanvasElement, W: number, H: number, tracks: Track[], regions: number[], rows: number, cols: number, heat: HTMLCanvasElement | null) {
+  if (c.width !== W) c.width = W; if (c.height !== H) c.height = H
+  const ctx = c.getContext('2d')!; ctx.clearRect(0, 0, W, H)
+  if (heat) { ctx.imageSmoothingEnabled = true; ctx.drawImage(heat, 0, 0, W, H) }
+  ctx.strokeStyle = 'rgba(56,189,248,.35)'; ctx.lineWidth = 1; ctx.font = `${Math.round(H / 28)}px JetBrains Mono, monospace`
+  for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+    const x = (k * W) / cols, y = (r * H) / rows; ctx.strokeRect(x, y, W / cols, H / rows)
+    const n = regions[r * cols + k]; if (n) { ctx.fillStyle = 'rgba(2,6,23,.65)'; ctx.fillRect(x + 3, y + 3, ctx.measureText(`R${r * cols + k + 1}:${n}`).width + 8, H / 24); ctx.fillStyle = '#7dd3fc'; ctx.fillText(`R${r * cols + k + 1}:${n}`, x + 7, y + H / 34 + 3) }
+  }
+  const fs = Math.max(11, Math.round(H / 34)); ctx.font = `bold ${fs}px JetBrains Mono, monospace`
+  for (const t of tracks) {
+    const col = `hsl(${(t.id * 67) % 360} 90% 60%)`
+    ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, W / 320); ctx.strokeRect(t.x, t.y, t.w, t.h)
+    const label = `ID ${t.id} · ${(t.score * 100).toFixed(0)}%`; const tw = ctx.measureText(label).width + 8
+    ctx.fillStyle = col; ctx.fillRect(t.x, Math.max(0, t.y - fs - 4), tw, fs + 4); ctx.fillStyle = '#020617'; ctx.fillText(label, t.x + 4, Math.max(fs, t.y - 4))
+    if (t.trail.length > 1) { ctx.beginPath(); ctx.moveTo(...t.trail[0]); for (const p of t.trail) ctx.lineTo(...p); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke() }
+  }
+}

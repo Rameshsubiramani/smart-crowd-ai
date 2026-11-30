@@ -1,0 +1,13 @@
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: smartcrowd, POSTGRES_PASSWORD: smartcrowd, POSTGRES_DB: smartcrowd }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["5432:5432"]
+  api:
+    build: .
+    env_file: .env
+    environment: { DATABASE_URL: "postgresql+psycopg2://smartcrowd:smartcrowd@db:5432/smartcrowd" }
+    depends_on: [db]
+    ports: ["8000:8000"]
+volumes: { pgdata: {} }

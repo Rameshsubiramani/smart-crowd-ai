@@ -1,0 +1,51 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-navy-950: #050b1a;
+  --color-navy-900: #0a1428;
+  --color-navy-850: #0d1a33;
+  --color-navy-800: #12213f;
+  --color-navy-700: #1b2e55;
+  --color-navy-600: #26406f;
+  --color-accent: #3b82f6;
+  --color-accent-2: #38bdf8;
+}
+html, body, #root { min-height: 100%; }
+body { @apply bg-navy-950 text-slate-200 antialiased; background-image: radial-gradient(1200px 600px at 80% -10%, rgba(59,130,246,.12), transparent), radial-gradient(800px 500px at -10% 110%, rgba(56,189,248,.08), transparent); background-attachment: fixed; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #1b2e55; border-radius: 8px; }
+
+@utility card { @apply rounded-2xl border border-navy-700/70 bg-navy-900/80 p-4 shadow-[0_10px_30px_-15px_rgba(0,0,0,.6)] backdrop-blur; }
+@utility card-title { @apply mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-slate-400; }
+@utility btn { @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition active:scale-[.98] disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400; }
+@utility btn-primary { @apply btn bg-accent text-white shadow-lg shadow-blue-600/25 hover:bg-blue-500; }
+@utility btn-ghost { @apply btn border border-navy-600 bg-navy-800/60 text-slate-200 hover:bg-navy-700; }
+@utility btn-danger { @apply btn bg-red-600 text-white hover:bg-red-500; }
+@utility btn-success { @apply btn bg-emerald-600 text-white hover:bg-emerald-500; }
+@utility btn-xs { @apply min-h-7 rounded-lg px-2 py-1 text-xs; }
+@utility input { @apply w-full min-h-9 rounded-xl border border-navy-600 bg-navy-850 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20; }
+@utility label { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400; }
+@utility chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide; }
+@utility muted { @apply text-slate-400; }
+@utility tbl { @apply w-full text-left text-sm; }
+
+.tbl th { @apply border-b border-navy-700 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400; }
+.tbl td { @apply border-b border-navy-800 px-3 py-2 align-middle; }
+.tbl tr:hover td { @apply bg-navy-800/40; }
+select.input option { background: #0d1a33; }
+
+.pulse-red { animation: pulsered 1.4s ease-in-out infinite; }
+@keyframes pulsered { 0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,.6); } 50% { box-shadow: 0 0 0 8px rgba(239,68,68,0); } }
+.blink { animation: blink 1s steps(2, start) infinite; }
+@keyframes blink { to { visibility: hidden; } }
+.fade-in { animation: fade .25s ease both; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.leaflet-container { background: #0a1428; font-family: inherit; border-radius: 1rem; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #0d1a33; color: #e2e8f0; border: 1px solid #26406f; }
+.leaflet-popup-content { margin: 10px 12px; }
+.risk-marker-pulse { animation: mpulse 1.2s ease-in-out infinite; }
+@keyframes mpulse { 0%,100% { stroke-opacity: 1; } 50% { stroke-opacity: .2; } }
+.dark-tiles { filter: invert(100%) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6); }
