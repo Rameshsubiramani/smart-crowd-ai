@@ -1,8 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import { actor, cameraDisconnected, getState, log, setState } from './store'
 import { backendFetch } from './backend'
+import { listenForPhone, newPairCode } from './phone'
+import type { MediaConnection } from 'peerjs'
+import { setView } from './view'
 
-export interface Tile { id: string; kind: 'webcam' | 'sample' | 'backend'; cameraId: string; deviceId?: string; facingMode?: 'user' | 'environment'; stream?: MediaStream | null; running: boolean; error?: string; label: string }
+export interface Tile { id: string; kind: 'webcam' | 'sample' | 'backend' | 'phone'; pairCode?: string; phoneStatus?: string; direct?: boolean; cameraId: string; deviceId?: string; facingMode?: 'user' | 'environment'; stream?: MediaStream | null; running: boolean; error?: string; label: string }
 let tiles: Tile[] = []
 const ls = new Set<() => void>()
 const emit = () => ls.forEach((l) => l())
@@ -13,8 +16,29 @@ export function addTile(kind: Tile['kind'] = 'webcam', cameraId?: string) {
   const cams = getState().cameras
   const used = new Set(tiles.map((t) => t.cameraId))
   const cam = cameraId || cams.find((c) => (kind === 'backend' ? c.kind === 'ip' || c.kind === 'rtsp' : c.kind !== 'ip' && c.kind !== 'rtsp') && !used.has(c.id))?.id || cams[0]?.id || ''
-  const t: Tile = { id: `T${++n}`, kind, cameraId: cam, running: false, label: kind === 'sample' ? 'Sample video feed' : kind === 'backend' ? 'IP / RTSP (backend)' : 'Webcam' }
-  tiles = [...tiles, t]; emit(); return t
+  const t: Tile = { id: `T${++n}`, kind, cameraId: cam, running: false, label: kind === 'sample' ? 'Sample video feed' : kind === 'backend' ? 'IP / RTSP (backend)' : kind === 'phone' ? 'Phone camera' : 'Webcam' }
+  tiles = [...tiles, t]; emit()
+  if (kind === 'phone') startPhoneListener(t.id)
+  return t
+}
+const phoneHandles: Record<string, { close: () => void; call?: MediaConnection }> = {}
+function startPhoneListener(id: string) {
+  const code = newPairCode(); patch(id, { pairCode: code, phoneStatus: 'Starting pairing…', error: undefined })
+  listenForPhone(code, {
+    onStatus: (m) => patch(id, { phoneStatus: m }),
+    onError: (m) => patch(id, { error: m }),
+    onStream: (stream, call) => { const t = tiles.find((x) => x.id === id); if (!t) { call.close(); return }
+      if (phoneHandles[id]) phoneHandles[id].call = call
+      patch(id, { stream, running: true, error: undefined, phoneStatus: 'Phone connected', label: 'Phone camera (WebRTC)' }); syncActive(); setView('real')
+      log(actor(), 'camera-start', `${t.cameraId} via paired phone camera`) },
+    onClose: () => { const t = tiles.find((x) => x.id === id); if (!t) return
+      const was = t.running; patch(id, { stream: null, running: false, phoneStatus: 'Phone disconnected – scan the QR code again to reconnect' }); syncActive()
+      if (was) cameraDisconnected(t.cameraId, 'live', 'phone stream ended') },
+  }).then((h) => { if (tiles.some((x) => x.id === id)) phoneHandles[id] = h; else h.close() }).catch((e) => patch(id, { error: 'Pairing unavailable: ' + String(e?.message || e) }))
+}
+export function newPhoneCode(id: string) { phoneHandles[id]?.close(); delete phoneHandles[id]; patch(id, { stream: null, running: false }); syncActive(); startPhoneListener(id) }
+export function setDirect(id: string, on: boolean) { patch(id, { direct: on, running: on, error: undefined }); syncActive()
+  const t = tiles.find((x) => x.id === id); if (t && on) { setView('real'); log(actor(), 'camera-start', `${t.cameraId} direct browser stream`) }
 }
 export function setTileCamera(id: string, cameraId: string) { patch(id, { cameraId }); syncActive() }
 export function setTileDevice(id: string, deviceId: string) { patch(id, { deviceId, facingMode: undefined }) }
@@ -24,11 +48,12 @@ export async function listVideoDevices() {
 function syncActive() {
   const active: Record<string, { cameraId: string; label: string; since: number }> = {}
   const prev = getState().activeStreams
-  for (const t of tiles) if (t.running && t.kind === 'webcam') active[t.id] = { cameraId: t.cameraId, label: t.label, since: prev[t.id]?.since || Date.now() }
+  for (const t of tiles) if (t.running && (t.kind === 'webcam' || t.kind === 'phone' || (t.kind === 'backend' && t.direct))) active[t.id] = { cameraId: t.cameraId, label: t.label, since: prev[t.id]?.since || Date.now() }
   setState({ activeStreams: active })
 }
 export async function startTile(id: string) {
   const t = tiles.find((x) => x.id === id); if (!t) return
+  if (t.kind === 'phone') return
   if (t.kind === 'backend') {
     const cam = getState().cameras.find((c) => c.id === t.cameraId)
     if (getState().backend.status !== 'connected' || !cam?.backendStreamId) { patch(id, { error: 'Requires backend: connect it in Settings and register this camera on the backend.' }); return }
@@ -46,7 +71,7 @@ export async function startTile(id: string) {
     const track = stream.getVideoTracks()[0]
     track.addEventListener('ended', () => { if (tiles.find((x) => x.id === id)?.running) { patch(id, { running: false, error: 'Camera disconnected' }); syncActive(); cameraDisconnected(t.cameraId, 'live', 'video track ended') } })
     patch(id, { stream, running: true, error: undefined, label: track.label || 'Webcam', deviceId: track.getSettings().deviceId || t.deviceId })
-    syncActive(); log(actor(), 'camera-start', `${t.cameraId} via ${track.label || 'webcam'}`)
+    syncActive(); setView('real'); log(actor(), 'camera-start', `${t.cameraId} via ${track.label || 'webcam'}`)
   } catch (e) {
     const err = e as DOMException
     const msg = err.name === 'NotAllowedError' ? 'Camera permission denied. Allow camera access in the browser to monitor.' : err.name === 'NotFoundError' || err.name === 'OverconstrainedError' ? 'No matching camera found.' : err.name === 'NotReadableError' ? 'Camera is busy (used by another app or tile).' : String(err.message || err)
@@ -55,7 +80,10 @@ export async function startTile(id: string) {
 }
 export function stopTile(id: string, reason = 'stopped by user') {
   const t = tiles.find((x) => x.id === id); if (!t) return
+  if (t.kind === 'phone') { const was = t.running; patch(id, { stream: null, running: false, phoneStatus: 'Stopped – scan the QR code on the phone again to reconnect' }); syncActive()
+    const h = phoneHandles[id]; const c = h?.call; if (h) h.call = undefined; c?.close(); if (was) log(actor(), 'camera-stop', `${t.cameraId} phone (${reason})`); return }
   t.stream?.getTracks().forEach((k) => k.stop())
+  if (t.kind === 'backend' && t.direct) { patch(id, { running: false, direct: false }); syncActive(); return }
   if (t.kind === 'backend' && t.running) { const cam = getState().cameras.find((c) => c.id === t.cameraId); if (cam?.backendStreamId) backendFetch(`/api/streams/${cam.backendStreamId}/stop`, { method: 'POST' }).catch(() => {}) }
   patch(id, { stream: null, running: false }); syncActive()
   if (t.kind === 'webcam') { setState((s) => ({ cameras: s.cameras.map((c) => (c.id === t.cameraId ? { ...c, status: 'idle' } : c)) })); log(actor(), 'camera-stop', `${t.cameraId} (${reason})`) }
@@ -68,5 +96,5 @@ export async function switchTile(id: string) {
   if (t.running) await startTile(id)
 }
 export function setFacing(id: string, facingMode: 'user' | 'environment') { patch(id, { facingMode, deviceId: undefined }) }
-export function removeTile(id: string) { stopTile(id, 'tile removed'); tiles = tiles.filter((t) => t.id !== id); emit(); syncActive() }
-export function stopAll() { for (const t of tiles) stopTile(t.id, 'stop all') }
+export function removeTile(id: string) { stopTile(id, 'tile removed'); phoneHandles[id]?.close(); delete phoneHandles[id]; tiles = tiles.filter((t) => t.id !== id); emit(); syncActive() }
+export function stopAll() { for (const t of tiles) if (t.running) stopTile(t.id, 'stop all') }

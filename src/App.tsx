@@ -1,4 +1,4 @@
-import { lazy, type ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import { can, currentUser, useStore, type PageKey } from './lib/store'
@@ -18,6 +18,7 @@ const Reports = lazy(() => import('./pages/Reports'))
 const Research = lazy(() => import('./pages/Research'))
 const UsersPage = lazy(() => import('./pages/Users'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
+const PhoneCam = lazy(() => import('./pages/PhoneCam'))
 
 function Guard({ page, children }: { page: PageKey; children: ReactNode }) {
   const user = useStore((s) => currentUser(s))
@@ -34,6 +35,7 @@ const pages: [PageKey, string, ReactNode][] = [
 export default function App() {
   const user = useStore((s) => currentUser(s))
   return <Routes>
+    <Route path="/phone/:code" element={<Suspense fallback={<div className="p-6 text-slate-400">Loading…</div>}><PhoneCam /></Suspense>} />
     <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
     <Route element={user ? <Layout /> : <Navigate to="/login" replace />}>
       {pages.map(([k, p, el]) => <Route key={k} path={p} element={<Guard page={k}>{el}</Guard>} />)}

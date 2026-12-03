@@ -47,7 +47,7 @@ export default function Diversion() {
           {restriction && <span className="chip border border-red-500/60 bg-red-500/15 text-red-300" data-testid="restriction-active">ACCESS RESTRICTED · {restriction.by}</span>}</div>
           <div className="mt-3 flex flex-wrap gap-2">
             <button className="btn-primary" onClick={notify} data-testid="notify-officers"><BellRing size={15} />Notify security officers</button>
-            <Link to="/map" className="btn-ghost"><MapPinned size={15} />Highlight on map</Link>
+            <Link to={`/map?loc=${sel}`} className="btn-ghost" data-testid="highlight-map"><MapPinned size={15} />Highlight on map</Link>
             {can('diversion') && (restriction ? <button className="btn-ghost" onClick={lift} data-testid="lift-restriction"><CheckCircle2 size={15} />Lift restriction</button>
               : <button className="btn-danger" onClick={restrict} disabled={riskIdx(st.risk) < 2 && !isAdmin} title={riskIdx(st.risk) < 2 && !isAdmin ? 'Only for High/Critical risk unless administrator' : ''} data-testid="apply-restriction"><Ban size={15} />Temporary access restriction</button>)}
           </div>

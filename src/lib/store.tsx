@@ -198,4 +198,10 @@ export function seedSimulatedHistory(hours = 6, stepMin = 1) {
   }
   addMeasurementsBulk(out); return out.length
 }
+/** Demo mode: make sure a few hours of (labelled) simulated history exist so charts, reports and LSTM/GRU training work for every role. */
+export function ensureSimulatedHistory(hours = 6) {
+  const old = Date.now() - 65 * 60e3
+  if (state.measurements.some((m) => m.source === 'simulated' && m.ts < old)) return 0
+  return seedSimulatedHistory(hours)
+}
 export function clearSimulated() { setState((s) => ({ measurements: s.measurements.filter((m) => m.source !== 'simulated'), alerts: s.alerts.filter((a) => a.source !== 'simulated') })) }

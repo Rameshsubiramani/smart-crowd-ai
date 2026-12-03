@@ -3,7 +3,7 @@ import { useStore } from './store'
 import { SimBadge } from '../components/ui'
 
 /** Global data-view switch: 'real' = live/video/backend AI measurements, 'simulated' = demo data. They are never combined. */
-let view: 'real' | 'simulated' = (sessionStorage.getItem('sca-view') as 'real' | 'simulated') || 'real'
+let view: 'real' | 'simulated' = (sessionStorage.getItem('sca-view') as 'real' | 'simulated') || 'simulated' // demo mode opens on the (labelled) simulated view; starting a camera switches to real
 const ls = new Set<() => void>()
 export function setView(v: 'real' | 'simulated') { view = v; sessionStorage.setItem('sca-view', v); ls.forEach((l) => l()) }
 export function useView() {

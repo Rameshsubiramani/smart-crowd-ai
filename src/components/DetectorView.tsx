@@ -17,6 +17,9 @@ export function DetectorView({ stream, src, running, cameraId, source, onStats, 
   const cbRef = useRef(onStats); cbRef.current = onStats
 
   useEffect(() => { loadDetector(settings.modelBase).then(() => setStatus('ready')).catch((e) => { setStatus('error'); setErr(String(e?.message || e)) }) }, [settings.modelBase])
+  const [vidErr, setVidErr] = useState('')
+  useEffect(() => { setVidErr('') }, [src])
+  useEffect(() => { const v = videoRef.current; if (v && src && running && v.paused && !v.ended) v.play().catch(() => {}) }, [running, src])
   useEffect(() => { const v = videoRef.current!; if (stream) { v.srcObject = stream; v.play().catch(() => {}) } else if (!src) v.srcObject = null }, [stream, src])
 
   useEffect(() => {
@@ -47,10 +50,11 @@ export function DetectorView({ stream, src, running, cameraId, source, onStats, 
   }, [status, cameraId, source])
 
   return <div className="relative overflow-hidden rounded-xl bg-black" data-testid={testid}>
-    <video ref={videoRef} src={src} muted playsInline loop={loop} controls={controls} autoPlay={!!stream} crossOrigin="anonymous" onEnded={onEnded} className="block aspect-video w-full object-contain" data-testid={testid ? testid + '-video' : undefined} />
+    <video ref={videoRef} src={src} muted playsInline loop={loop} controls={controls} autoPlay={!!stream} crossOrigin="anonymous" onEnded={onEnded} onError={() => { if (src) setVidErr('Video could not be loaded – the URL is unreachable from this device, not a browser-playable format, or the server sends no CORS header.') }} className="block aspect-video w-full object-contain" data-testid={testid ? testid + '-video' : undefined} />
     <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full object-contain" style={controls ? { height: 'calc(100% - 40px)' } : undefined} />
     <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap gap-1.5 font-mono text-[11px]">
       {status === 'loading-model' && <span className="rounded bg-black/70 px-2 py-0.5 text-sky-300">Loading AI model…</span>}
+      {vidErr && <span className="rounded bg-red-900/80 px-2 py-0.5 text-red-200" data-testid={testid ? testid + '-error' : undefined}>{vidErr}</span>}
       {status === 'error' && <span className="rounded bg-red-900/80 px-2 py-0.5 text-red-200">Model error: {err}</span>}
       {status === 'ready' && running && stats && <>
         <span className="rounded bg-black/70 px-2 py-0.5 text-emerald-300" data-testid={testid ? testid + '-count' : undefined} data-count={stats.count}>PEOPLE {stats.count}</span>

@@ -12,8 +12,11 @@ export default function Detection() {
   const [bench, setBench] = useState<{ fps: number; n: number; ms: number } | null>(null); const [info, setInfo] = useState('')
   const set = (p: Partial<typeof settings>) => setState((s) => ({ settings: { ...s.settings, ...p } }))
   const run = async () => {
-    const el = imgRef.current; if (!el) return; setBusy('Detecting…')
-    await loadDetector(settings.modelBase); const t0 = performance.now(); const d = await detectPersons(el, settings.minConfidence); setMs(performance.now() - t0); setDets(d); setBusy('')
+    const el = imgRef.current; if (!el) return; setBusy('Loading model & detecting…'); setInfo('')
+    let d: Det[]
+    try { await loadDetector(settings.modelBase); if (!el.complete) await el.decode(); const t0 = performance.now(); d = await detectPersons(el, settings.minConfidence); setMs(performance.now() - t0); setDets(d) }
+    catch (e) { setBusy(''); setInfo('Detection failed: ' + String((e as Error)?.message || e)); return }
+    setBusy('')
     setInfo(`${modelInfo.name} on ${backendName.toUpperCase()} backend`)
     const c = cRef.current!; c.width = el.naturalWidth; c.height = el.naturalHeight; const ctx = c.getContext('2d')!; ctx.clearRect(0, 0, c.width, c.height)
     ctx.lineWidth = Math.max(2, c.width / 300); ctx.font = `bold ${Math.max(12, c.width / 50)}px JetBrains Mono, monospace`
@@ -21,14 +24,18 @@ export default function Detection() {
     log(actor(), 'image-detect', `${d.length} persons`)
   }
   const benchmark = async () => {
-    const el = imgRef.current; if (!el) return; setBusy('Benchmarking…'); await loadDetector(settings.modelBase)
-    await detectPersons(el, settings.minConfidence); const n = 15; const t0 = performance.now(); for (let i = 0; i < n; i++) await detectPersons(el, settings.minConfidence)
-    const total = performance.now() - t0; setBench({ n, ms: total / n, fps: (1000 * n) / total }); setBusy('')
+    const el = imgRef.current; if (!el) return; setBusy('Benchmarking…'); const n = 15; let total = 0
+    try { await loadDetector(settings.modelBase); await detectPersons(el, settings.minConfidence); const t0 = performance.now(); for (let i = 0; i < n; i++) await detectPersons(el, settings.minConfidence); total = performance.now() - t0 }
+    catch (e) { setBusy(''); setInfo('Benchmark failed: ' + String((e as Error)?.message || e)); return }
+    setBench({ n, ms: total / n, fps: (1000 * n) / total }); setBusy('')
     setState((s) => ({ research: [{ id: 'R-' + Date.now(), ts: Date.now(), kind: 'detection', model: `COCO-SSD ${settings.modelBase} (browser, ${backendName})`, dataset: 'FPS benchmark on user image', metrics: { fps: (1000 * n) / total, ms_per_frame: total / n }, n }, ...s.research] }))
   }
   const sampleFrame = async () => {
-    const v = document.createElement('video'); v.src = './samples/pedestrians-opencv-vtest.webm'; v.muted = true; v.crossOrigin = 'anonymous'
-    await new Promise((r) => { v.onloadeddata = r }); v.currentTime = 3; await new Promise((r) => { v.onseeked = r })
+    setBusy('Loading sample frame…')
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous'; v.src = './samples/pedestrians-opencv-vtest.webm'
+    try { await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error('sample video could not be loaded')) }); v.currentTime = 3; await new Promise((r) => { v.onseeked = r }) }
+    catch (e) { setBusy(''); setInfo(String((e as Error).message)); return }
+    setBusy('')
     const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d')!.drawImage(v, 0, 0); setImg(c.toDataURL('image/jpeg', 0.92)); setDets(null)
   }
   const [yolo, setYolo] = useState('')
@@ -61,7 +68,11 @@ export default function Detection() {
         <div className="card text-sm">
           <div className="card-title">Backend YOLOv8 + ByteTrack</div>
           <p className="text-slate-300">Status: <b>{backend.status === 'connected' ? 'connected' : 'not connected'}</b>. The Python backend runs <span className="font-mono">yolov8n.pt</span> (configurable) with ByteTrack for IP/RTSP streams and server-side video.</p>
-          <button className="btn-ghost btn-xs mt-2" disabled={backend.status !== 'connected'} onClick={async () => { try { setYolo(JSON.stringify(await backendFetch('/api/model/info'))) } catch (e) { setYolo(String(e)) } }}>Query backend model</button>
+          <button className="btn-ghost btn-xs mt-2" data-testid="det-model-info" onClick={async () => {
+            if (backend.status === 'connected') { try { setYolo(JSON.stringify(await backendFetch('/api/model/info'), null, 1)) } catch (e) { setYolo(String(e)) } return }
+            try { await loadDetector(settings.modelBase) } catch { /* reported below */ }
+            setYolo(JSON.stringify({ mode: 'in-browser (backend not connected)', model: modelInfo.name || `COCO-SSD (${settings.modelBase})`, runtime: 'TensorFlow.js', tf_backend: backendName || 'not loaded', classes_used: ['person'], load_ms: Math.round(modelInfo.loadMs), min_confidence: settings.minConfidence, tracker: 'IoU + centroid (ByteTrack-style, browser)', face_recognition: false }, null, 1))
+          }}>{backend.status === 'connected' ? 'Query backend model' : 'Show active model info'}</button>
           {yolo && <pre className="mt-2 overflow-auto rounded bg-navy-950 p-2 text-[11px]">{yolo}</pre>}
         </div>
       </div>

@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Brain, Database, Upload } from 'lucide-react'
+import { Brain, Database, Download, Upload } from 'lucide-react'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Field, Notice, PageHeader, RiskBadge, SimBadge, Stat } from '../components/ui'
 import { actor, addMeasurementsBulk, can, isReal, log, seedSimulatedHistory, setState, useStore, visibleLocations, cameraCapacityShare } from '../lib/store'
 import { buildSeries, HORIZONS, trainAll, type TrainOutput } from '../lib/predict'
 import { phi } from '../lib/metrics'
 import { classify } from '../lib/risk'
-import { fmtClock, parseCSV, uid } from '../lib/util'
+import { download, fmtClock, parseCSV, uid } from '../lib/util'
 import { ViewToggle, useView } from '../lib/view'
 import type { Measurement } from '../lib/types'
 
@@ -28,7 +28,7 @@ export default function Prediction() {
         metrics: Object.fromEntries(HORIZONS.flatMap((h, i) => [[`mae_${h}m`, r.mae[i]], [`rmse_${h}m`, r.rmse[i]]])) })), ...st.research].slice(0, 300),
         predictions: [...HORIZONS.map((h, i) => { const p = best.forecast[i]; const occ = (p / capShare) * 100; const thr = (s.settings.thresholds.occOrange / 100) * capShare
           return { id: uid('P-'), ts: Date.now(), locationId: locId, model: best.name, horizonMin: h, current: o.last, predicted: p, occupancyPct: occ, probability: 1 - phi((thr - p) / Math.max(1e-6, best.rmse[i])), risk: classify(occ, p / coverage, s.settings.thresholds), dataSource: sim ? 'simulated' as const : 'real' as const } }), ...st.predictions].slice(0, 2000) }))
-    } catch (e) { setErr((e as Error).message) }
+    } catch (e) { setErr((e as Error).message + (sim ? '' : ' Real history comes from live cameras / processed videos (saved every few seconds) or an imported CSV. To try the models now, switch to “Simulated (demo)”.')) }
     setBusy('')
   }
   const importCSV = async (f?: File) => {
@@ -54,7 +54,8 @@ export default function Prediction() {
         {busy && <div className="text-sm text-sky-300" data-testid="pred-busy">{busy}</div>}
         {err && <div className="text-sm text-amber-300" data-testid="pred-err">{err}</div>}
         <div className="flex flex-wrap gap-2">
-          {s.settings.demoMode && can('settings') && <button className="btn-ghost btn-xs" data-testid="seed-history" onClick={() => { const n = seedSimulatedHistory(6); alert(`Generated ${n} SIMULATED history points (6 h). Switch the view to “Simulated”.`) }}>Generate 6 h simulated history</button>}
+          {s.settings.demoMode && <button className="btn-ghost btn-xs" data-testid="seed-history" onClick={() => { const n = seedSimulatedHistory(6); alert(`Generated ${n} SIMULATED history points (6 h). Switch the view to “Simulated”.`) }}>Generate 6 h simulated history</button>}
+          <button className="btn-ghost btn-xs" data-testid="pred-template" onClick={() => download('history-template.csv', 'timestamp,location_id,camera_id,count\n' + new Date(Date.now() - 120e3).toISOString() + ',' + (locId || 'LOC-001') + ',,0\n' + new Date(Date.now() - 60e3).toISOString() + ',' + (locId || 'LOC-001') + ',,0\n', 'text/csv')}><Download size={12} />CSV template</button>
           {can('upload') && <label className="btn-ghost btn-xs cursor-pointer"><Upload size={12} />Import history CSV<input type="file" accept=".csv" className="hidden" data-testid="pred-import" onChange={(e) => importCSV(e.target.files?.[0])} /></label>}
         </div>
         <p className="text-[11px] text-slate-500">CSV columns: timestamp, location_id or camera_id, count. Imported data counts as real history.</p>

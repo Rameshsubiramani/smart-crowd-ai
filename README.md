@@ -28,6 +28,13 @@ Smart City Command Center for monitoring many locations and cameras at once: rea
 ## Pages (16)
 Login · Command Center dashboard · Multi-Location Management · Camera Management · Live Camera Monitoring · Video Upload & Processing · AI Human Detection · Crowd Density Heatmap · Multi-Area Monitoring Map · Congestion Prediction · Intelligent Alert Management · Crowd Diversion Recommendations · Analytics & Reports · Research Model Evaluation · User Management · Application Settings
 
+## Cameras in the browser-only deployment
+- **Laptop / USB webcam** – Live Monitoring → Start Camera (MediaDevices API, HTTPS).
+- **Mobile camera on the phone itself** – open the site on the phone, Live Monitoring → device “Mobile rear camera” (`facingMode: environment`, `playsinline` + `muted` video for iPhone Safari).
+- **Phone as a camera for the computer dashboard** – Live Monitoring → *Add Phone Camera (QR)*, scan the QR code on the phone, tap *Start camera*. Video goes peer-to-peer (WebRTC, PeerJS public signalling broker + Google STUN) and is analysed on the computer. Most reliable with both devices on the same Wi-Fi or the phone's hotspot; no TURN relay is configured, so some carrier/CGNAT networks can block it (the UI reports this instead of showing a black tile).
+- **HTTPS IP cameras** (MJPEG, JPEG snapshot, MP4/WebM) – *Open directly in browser* on an IP tile. AI counting runs when the camera sends CORS headers; otherwise it is view-only.
+- **RTSP and plain-HTTP LAN cameras** – browsers cannot open RTSP, and an HTTPS page cannot load `http://` LAN URLs (mixed content). These need the FastAPI backend (`backend/`), which also keeps camera credentials (Fernet-encrypted) – the browser never stores them.
+
 ## Tech stack
 Frontend: React 19 + TypeScript + Vite + Tailwind CSS 4 + Recharts + Leaflet + HTML5 Video + Canvas + WebSocket + TensorFlow.js (COCO-SSD, LSTM/GRU) + jsPDF. Data is stored in the browser (localStorage + IndexedDB).
 Backend: Python, FastAPI, OpenCV, PyTorch, Ultralytics YOLOv8, ByteTrack, SQLAlchemy (SQLite / PostgreSQL), WebSocket – see [backend/README.md](backend/README.md).
@@ -41,6 +48,8 @@ npm run build && npm run preview
 Camera access needs `https://` or `localhost`.
 
 ## Tests
+`node tests/e2e-fixes.mjs [url]` – regression tests for phone pairing, direct IP view, browser-only fallbacks, auto demo history, map focus (screenshots in `/workspace/smart-crowd-release/screens-fix`).
+
 ```bash
 npm run build
 npx vite preview --port 4300 &

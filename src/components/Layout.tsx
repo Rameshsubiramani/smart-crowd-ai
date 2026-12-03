@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Activity, Bell, Camera, FileChartColumn, Flame, FlaskConical, LayoutDashboard, LogOut, Map, MapPin, Menu, Route, ScanSearch, Server, Settings, TrendingUp, Upload, Users, Video, X } from 'lucide-react'
-import { can, currentUser, logout, simulateTick, useStore, type PageKey } from '../lib/store'
+import { can, currentUser, ensureSimulatedHistory, logout, simulateTick, useStore, type PageKey } from '../lib/store'
 import { connectBackend, disconnectBackend } from '../lib/backend'
 import { stopAll } from '../lib/live'
 import LiveWall from '../pages/Live'
@@ -34,7 +34,7 @@ export default function Layout() {
   const loc = useLocation(); const nav = useNavigate(); const [open, setOpen] = useState(false)
   const [clock, setClock] = useState(Date.now())
   useEffect(() => { const i = setInterval(() => setClock(Date.now()), 1000); return () => clearInterval(i) }, [])
-  useEffect(() => { if (!demo) return; simulateTick(); const i = setInterval(simulateTick, 5000); return () => clearInterval(i) }, [demo])
+  useEffect(() => { if (!demo) return; ensureSimulatedHistory(); simulateTick(); const i = setInterval(simulateTick, 5000); return () => clearInterval(i) }, [demo])
   useEffect(() => { if (backendEnabled) connectBackend(); else disconnectBackend(); return () => disconnectBackend(false) }, [backendEnabled])
   useEffect(() => setOpen(false), [loc.pathname])
   const onLive = loc.pathname === '/live'

@@ -72,7 +72,7 @@ export default function Dashboard() {
     </div>
     {selRow && <div className="card mt-4 fade-in" data-testid="location-detail">
       <div className="mb-2 flex flex-wrap items-center gap-2"><h3 className="text-lg font-bold text-white">{selRow.l.name}</h3><RiskBadge risk={selRow.st.risk} /><SourceBadge source={selRow.st.source} />
-        <Link to="/map" className="btn-ghost btn-xs ml-auto">Show on map</Link><Link to="/live" className="btn-ghost btn-xs">Open live feeds</Link><button className="btn-ghost btn-xs" onClick={() => setSel(null)}>Close</button></div>
+        <Link to={`/map?loc=${selRow.l.id}`} className="btn-ghost btn-xs ml-auto" data-testid="show-on-map">Show on map</Link><Link to="/live" className="btn-ghost btn-xs">Open live feeds</Link><button className="btn-ghost btn-xs" onClick={() => setSel(null)}>Close</button></div>
       <div className="grid gap-3 md:grid-cols-3">{s.cameras.filter((c) => c.locationId === selRow.l.id).map((c) => { const last = [...s.measurements].reverse().find((m) => m.cameraId === c.id && (sim ? m.source === 'simulated' : isReal(m.source)))
         return <div key={c.id} className="rounded-xl border border-navy-700 bg-navy-850 p-3"><div className="flex items-center justify-between"><span className="font-semibold text-white">{c.name}</span><span className="font-mono text-xs text-slate-500">{c.id}</span></div>
           <div className="mt-1 text-xs text-slate-400">{c.kind.toUpperCase()} · {c.status}</div>

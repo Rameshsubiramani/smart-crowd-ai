@@ -18,7 +18,7 @@ export default function Settings() {
     setMsg('Settings saved.')
   }
   const num = (k: keyof S['thresholds'], label: string, step = 1) => <Field label={label}><input className="input" type="number" step={step} value={t[k]} onChange={(e) => setT(k, +e.target.value)} data-testid={`th-${k}`} /></Field>
-  const testBackend = async () => { setBmsg('Checking…'); setState({ settings: { ...getState().settings, backendUrl: d.backendUrl } })
+  const testBackend = async () => { if (!/^https?:\/\//i.test(d.backendUrl.trim())) { setBmsg('Enter the backend URL first (e.g. https://your-server:8000). Without a backend the app keeps working fully in the browser (in-browser AI, local storage).'); return } setBmsg('Checking…'); setState({ settings: { ...getState().settings, backendUrl: d.backendUrl } })
     try { const h = await backendHealth(); if (bu.p) await backendLogin(bu.u, bu.p); setBmsg(`Backend OK: ${JSON.stringify(h)}${bu.p ? ' · logged in (JWT kept in memory only)' : ''}`) } catch (e) { setBmsg('Backend unreachable: ' + (e as Error).message + ' – the app keeps working in in-browser mode.') } }
   return <div className="fade-in">
     <PageHeader title="Application Settings" subtitle="Risk thresholds, detection, demo mode, data retention and backend connection."><button className="btn-primary" onClick={save} data-testid="settings-save"><Save size={15} />Save settings</button></PageHeader>
@@ -52,7 +52,7 @@ export default function Settings() {
         <div className="grid gap-3 md:grid-cols-4"><div className="md:col-span-2"><Field label="Backend URL"><input className="input font-mono" placeholder="http://localhost:8000" value={d.backendUrl} onChange={(e) => setD({ ...d, backendUrl: e.target.value })} data-testid="backend-url" /></Field></div>
           <Field label="Backend username"><input className="input" value={bu.u} onChange={(e) => setBu({ ...bu, u: e.target.value })} /></Field><Field label="Backend password"><input className="input" type="password" data-testid="backend-pass" value={bu.p} onChange={(e) => setBu({ ...bu, p: e.target.value })} autoComplete="off" /></Field></div>
         <div className="flex flex-wrap items-center gap-2"><button className="btn-ghost" onClick={testBackend} data-testid="backend-test">Test & log in</button>
-          <button className="btn-primary" data-testid="backend-connect" disabled={!d.backendUrl} onClick={() => { const s = { ...getState().settings, backendUrl: d.backendUrl, backendEnabled: true }; setD({ ...d, backendEnabled: true }); setState({ settings: s }); connectBackend() }}>Connect WebSocket</button>
+          <button className="btn-primary" data-testid="backend-connect" onClick={() => { if (!/^https?:\/\//i.test(d.backendUrl.trim())) { setBmsg('Enter a backend URL (http:// or https://) to connect. In-browser mode stays active meanwhile.'); return } const s = { ...getState().settings, backendUrl: d.backendUrl, backendEnabled: true }; setD({ ...d, backendEnabled: true }); setState({ settings: s }); connectBackend() }}>Connect WebSocket</button>
           <button className="btn-ghost" onClick={() => { setD({ ...d, backendEnabled: false }); setState({ settings: { ...getState().settings, backendEnabled: false } }); disconnectBackend() }}>Disconnect</button>
           <span className="text-sm text-slate-400" data-testid="backend-status">Status: {backend.status}{backend.message ? ` – ${backend.message}` : ''}</span></div>
         {bmsg && <Notice tone={bmsg.startsWith('Backend OK') ? 'ok' : 'warn'}>{bmsg}</Notice>}

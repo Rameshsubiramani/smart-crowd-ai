@@ -58,10 +58,11 @@ export default function Cameras() {
     </Modal>}
     {reg && <Modal title={`Register ${reg.id} on backend`} onClose={() => setReg(null)}>
       <p className="text-sm text-slate-300">Sends the stream URL and (optional) credentials directly to your FastAPI backend at <span className="font-mono">{s.settings.backendUrl || '(not set)'}</span>. The backend encrypts credentials with Fernet; this browser does not keep them.</p>
+      {s.backend.status !== 'connected' && <div className="mt-3"><Notice tone="warn"><span data-testid="reg-no-backend">No backend is connected, so there is nowhere safe to store camera credentials (they are never kept in this browser). Connect the FastAPI backend in Settings to register RTSP/IP cameras. Without it, HTTPS camera URLs can still be opened directly from Live Monitoring, and phones/webcams work fully in the browser.</span></Notice></div>}
       <div className="mt-3 grid gap-3 sm:grid-cols-2"><Field label="Username"><input className="input" autoComplete="off" value={cred.username} onChange={(e) => setCred({ ...cred, username: e.target.value })} /></Field>
         <Field label="Password"><input className="input" type="password" autoComplete="new-password" value={cred.password} onChange={(e) => setCred({ ...cred, password: e.target.value })} /></Field></div>
       {regMsg && <div className="mt-3"><Notice tone={regMsg.startsWith('Registered') ? 'ok' : 'warn'}>{regMsg}</Notice></div>}
-      <div className="mt-4 flex justify-end gap-2"><button className="btn-ghost" onClick={() => setReg(null)}>Close</button><button className="btn-primary" onClick={registerBackend} data-testid="reg-submit">Register on backend</button></div>
+      <div className="mt-4 flex justify-end gap-2"><button className="btn-ghost" onClick={() => setReg(null)}>Close</button><button className="btn-primary" onClick={registerBackend} disabled={s.backend.status !== 'connected'} title={s.backend.status !== 'connected' ? 'Connect a backend in Settings first' : ''} data-testid="reg-submit">Register on backend</button></div>
     </Modal>}
   </div>
 }

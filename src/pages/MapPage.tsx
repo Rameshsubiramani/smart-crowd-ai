@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
+import { useSearchParams } from 'react-router-dom'
 import { PageHeader, RiskBadge, SimBadge, SourceBadge } from '../components/ui'
 import { isReal, locationStatus, useStore, visibleLocations } from '../lib/store'
 import { riskColor, riskIdx, RISKS, riskLabel } from '../lib/risk'
@@ -8,15 +9,17 @@ import { ViewNote, ViewToggle, useView } from '../lib/view'
 
 export default function MapPage() {
   const s = useStore((x) => x); const view = useView(); const sim = view === 'simulated'
-  const el = useRef<HTMLDivElement>(null); const map = useRef<L.Map | null>(null); const layer = useRef<L.LayerGroup | null>(null)
-  const [sel, setSel] = useState<string | null>(null); const [heat, setHeat] = useState(true)
+  const el = useRef<HTMLDivElement>(null); const map = useRef<L.Map | null>(null); const layer = useRef<L.LayerGroup | null>(null); const focused = useRef(false)
+  const [params] = useSearchParams(); const [sel, setSel] = useState<string | null>(params.get('loc')); const [heat, setHeat] = useState(true)
   const locs = visibleLocations(s)
   useEffect(() => {
     if (!el.current || map.current) return
     const m = L.map(el.current, { zoomControl: true, attributionControl: true }).setView([11.2, 78.3], 7)
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', className: 'dark-tiles' }).addTo(m)
     layer.current = L.layerGroup().addTo(m); map.current = m
-    m.fitBounds(L.latLngBounds(locs.map((l) => [l.lat, l.lng] as [number, number])).pad(0.2))
+    const focus = locs.find((l) => l.id === params.get('loc'))
+    if (focus) m.setView([focus.lat, focus.lng], 15)
+    else if (locs.length) m.fitBounds(L.latLngBounds(locs.map((l) => [l.lat, l.lng] as [number, number])).pad(0.2))
     return () => { m.remove(); map.current = null }
   }, [])
   useEffect(() => {
@@ -30,8 +33,10 @@ export default function MapPage() {
         People: <b>${st.reporting ? st.count : '–'}</b> · Cameras active: <b>${st.reporting}/${st.cameras}</b><br/>Density: <b>${st.reporting ? st.density.toFixed(2) : '–'} p/m²</b> · Occupancy: <b>${st.reporting ? st.occupancyPct.toFixed(1) + '%' : '–'}</b><br/>
         Risk: <b style="color:${c}">${st.reporting ? st.risk + ' – ' + riskLabel[st.risk] : 'no data'}</b><br/><div style="margin-top:4px;color:#94a3b8">Recent alerts:</div>${recent.length ? recent.map((a) => `<div>• ${fmtClock(a.ts)} ${a.type} (${a.risk})</div>`).join('') : '<div>none</div>'}</div>`)
       mk.on('click', () => setSel(l.id))
+      if (l.id === sel) L.circleMarker([l.lat, l.lng], { radius: 19, color: '#ffffff', weight: 3, fill: false, dashArray: '4 4', interactive: false }).addTo(g)
+      if (l.id === params.get('loc') && !focused.current) { focused.current = true; setTimeout(() => mk.openPopup(), 0) }
     }
-  }, [s, view, heat])
+  }, [s, view, heat, sel])
   const st = sel ? locationStatus(s, sel, view) : null; const l = locs.find((x) => x.id === sel)
   return <div className="fade-in">
     <PageHeader title="Multi-Area Monitoring Map" subtitle="All registered locations on OpenStreetMap (Leaflet) with risk-coloured markers; congested sites pulse."><ViewToggle /><label className="btn-ghost"><input type="checkbox" checked={heat} onChange={(e) => setHeat(e.target.checked)} />Consolidated heat layer</label></PageHeader>
