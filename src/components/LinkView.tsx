@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AppWindow, ExternalLink, MonitorUp } from 'lucide-react'
 import { DetectorView, type FrameStats } from './DetectorView'
 import { DirectView } from './DirectView'
+import { getState } from '../lib/store'
 
 export type LinkKind = 'youtube' | 'hls' | 'file' | 'other'
 export function youtubeId(raw: string): string | null {
@@ -26,14 +27,18 @@ type Unresolved = { ok: false; reason: string; embed?: string | null; platform?:
 class ResolverMissing extends Error {}
 // Browser-side YouTube relay: when cloud servers are bot-checked, the viewer's own connection can still ask public Invidious
 // instances (CORS-enabled) for a proxied HLS stream. Best effort – instances come and go.
-const RELAYS = ['yt.chocolatemoo53.com', 'invidious.nerdvpn.de', 'inv.nadeko.net', 'invidious.tiekoetter.com', 'iv.melmac.space', 'invidious.f5.si']
+// Only relays that send CORS headers to browsers (checked 7 Dec 2026); the others refused or timed out and only caused console errors.
+const RELAYS = ['yt.chocolatemoo53.com']
+/** Stream height to request: single-pass detection is fine at 360p; YOLO 960 benefits from 720p, tiled mode (small/far people) from 1080p. */
+const wantHeight = () => { const k = getState().settings.modelBase; return k === 'yolo-640-tiled' ? 1080 : k === 'yolo-960' ? 720 : 360 }
 async function browserRelay(id: string): Promise<{ src: string; host: string } | null> {
+  const W = wantHeight()
   const one = async (h: string) => {
     const r = await fetch(`https://${h}/api/v1/videos/${id}`, { signal: AbortSignal.timeout(9000) }); const j = await r.json()
     if (!j.hlsUrl) throw new Error('no hls'); const m = new URL(j.hlsUrl, `https://${h}/`); m.searchParams.set('local', 'true')
     const t = await (await fetch(m, { signal: AbortSignal.timeout(8000) })).text(); if (!t.startsWith('#EXTM3U')) throw new Error('bad')
     const lines = t.split('\n'); let best: { h: number; u: string } | null = null
-    for (let i = 0; i < lines.length; i++) if (lines[i].startsWith('#EXT-X-STREAM-INF')) { const hh = +(lines[i].match(/RESOLUTION=\d+x(\d+)/) || [])[1] || 0; const u = (lines[i + 1] || '').trim(); if (u && (!best || Math.abs(hh - 360) < Math.abs(best.h - 360))) best = { h: hh, u: new URL(u, m).toString() } }
+    for (let i = 0; i < lines.length; i++) if (lines[i].startsWith('#EXT-X-STREAM-INF')) { const hh = +(lines[i].match(/RESOLUTION=\d+x(\d+)/) || [])[1] || 0; const u = (lines[i + 1] || '').trim(); if (u && (!best || Math.abs(hh - W) < Math.abs(best.h - W))) best = { h: hh, u: new URL(u, m).toString() } }
     const v = new URL(best ? best.u : m.toString()); if (!v.searchParams.has('local')) v.searchParams.set('local', 'true')
     const vt = await (await fetch(v, { signal: AbortSignal.timeout(8000) })).text(); if (!vt.startsWith('#EXTM3U')) throw new Error('variant refused')
     return { src: v.toString(), host: h }
@@ -41,7 +46,7 @@ async function browserRelay(id: string): Promise<{ src: string; host: string } |
   return new Promise((res) => { let n = RELAYS.length; for (const h of RELAYS) one(h).then(res, () => { if (--n === 0) res(null) }) })
 }
 async function resolve(url: string): Promise<Resolved | Unresolved> {
-  const r = await fetch('./api/resolve?url=' + encodeURIComponent(url), { signal: AbortSignal.timeout(28000) })
+  const r = await fetch('./api/resolve?url=' + encodeURIComponent(url) + '&q=' + wantHeight(), { signal: AbortSignal.timeout(28000) })
   const ct = r.headers.get('content-type') || ''
   if (!ct.includes('json')) throw new ResolverMissing(r.status === 404 ? 'the stream resolver is not available on this server' : 'resolver HTTP ' + r.status)
   return r.json()
@@ -140,7 +145,7 @@ export function LinkView({ url, running, cameraId, onStats, onStatus, testid }: 
   const T = (x: string) => (testid ? `${testid}-${x}` : undefined)
   return <div data-testid={testid}>
     <div className="mb-2 flex flex-wrap items-center gap-2 text-xs"><span className={`chip border ${chip}`} data-testid={T('state')} data-state={status.state}>{label}</span>
-      <span className="min-w-0 flex-1 truncate text-slate-400" data-testid={T('status')} title={status.text}>{status.text}</span>{title && <span className="max-w-[40%] truncate text-slate-500" title={title}>{title}</span>}</div>
+      <span className="min-w-0 flex-1 break-words text-slate-400 sm:truncate" data-testid={T('status')} title={status.text}>{status.text}</span>{title && <span className="max-w-[40%] truncate text-slate-500" title={title}>{title}</span>}</div>
     {via && running && <div className="mb-1 text-[11px] text-slate-500" data-testid={T('via')}>Source: {via}</div>}
     {!running ? <div className="flex aspect-video items-center justify-center rounded-xl border border-dashed border-navy-600 bg-navy-950 p-4 text-center text-sm text-slate-500">Paste a link above and press “Play &amp; analyze”.</div>
       : player?.mode === 'hls' ? <DetectorView key={player.src} testid={T('det')} hlsSrc={player.src} running={running} cameraId={cameraId} source="stream" onStats={stats} onMediaError={mediaErr} onDetectError={detErr} />

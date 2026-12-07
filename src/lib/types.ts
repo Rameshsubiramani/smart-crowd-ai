@@ -56,7 +56,9 @@ export interface Settings {
   thresholds: Thresholds
   demoMode: boolean
   gridRows: number; gridCols: number
-  modelBase: 'lite_mobilenet_v2' | 'mobilenet_v2'
+  modelBase: 'yolo-640' | 'yolo-960' | 'yolo-640-tiled' | 'lite_mobilenet_v2' | 'mobilenet_v2'
+  smoothCounts: boolean
+  detectorVersion?: number
   minConfidence: number
   detectIntervalMs: number
   sampleEveryMs: number

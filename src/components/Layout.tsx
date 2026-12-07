@@ -63,14 +63,14 @@ export default function Layout() {
       </div>
     </aside>
     <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
-      <header className="sticky top-0 z-[1000] flex flex-wrap items-center gap-2 border-b border-navy-700/70 bg-navy-950/85 px-4 py-2.5 backdrop-blur">
+      <header className="sticky top-0 z-[1000] flex flex-wrap items-center gap-2 border-b border-navy-700/70 bg-navy-950/95 px-4 py-2.5 backdrop-blur">
         <button className="btn-ghost btn-xs lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={16} /></button>
         <div className="hidden items-center gap-2 text-xs text-slate-400 md:flex"><Activity size={14} className="text-sky-400" /> Smart City Command Center</div>
         <div className="ml-auto flex flex-wrap items-center gap-2 text-xs">
-          {demo && <span data-testid="demo-banner" className="chip border border-fuchsia-400/50 bg-fuchsia-500/15 text-fuchsia-300" title="Demo mode generates SIMULATED readings for cameras without a live AI feed">DEMO MODE · SIMULATED DATA SHOWN WITH LABELS</span>}
+          {demo && <span data-testid="demo-banner" className="chip border border-fuchsia-400/50 bg-fuchsia-500/15 text-fuchsia-300" title="Demo mode generates SIMULATED readings for cameras without a live AI feed"><span className="sm:hidden">DEMO · SIMULATED</span><span className="hidden sm:inline">DEMO MODE · SIMULATED DATA SHOWN WITH LABELS</span></span>}
           <span data-testid="camera-indicator" className={`chip border ${active ? 'border-red-500/60 bg-red-500/15 text-red-300' : 'border-slate-600 text-slate-400'}`}>
-            <span className={`h-2 w-2 rounded-full ${active ? 'bg-red-500 blink' : 'bg-slate-500'}`} />{active ? `CAMERA ACTIVE · ${active}` : 'NO CAMERA ACTIVE'}</span>
-          <span className={`chip border ${backend.status === 'connected' ? 'border-emerald-500/50 text-emerald-300' : 'border-slate-600 text-slate-400'}`} title={backend.message}><Server size={11} />{backend.status === 'connected' ? 'BACKEND LIVE' : 'IN-BROWSER AI'}</span>
+            <span className={`h-2 w-2 rounded-full ${active ? 'bg-red-500 blink' : 'bg-slate-500'}`} />{active ? <><span className="sm:hidden">CAM · {active}</span><span className="hidden sm:inline">CAMERA ACTIVE · {active}</span></> : <><span className="sm:hidden">NO CAM</span><span className="hidden sm:inline">NO CAMERA ACTIVE</span></>}</span>
+          <span className={`chip border ${backend.status === 'connected' ? 'border-emerald-500/50 text-emerald-300' : 'border-slate-600 text-slate-400'}`} title={backend.message}><Server size={11} /><span className="hidden min-[400px]:inline">{backend.status === 'connected' ? 'BACKEND LIVE' : 'IN-BROWSER AI'}</span></span>
           <span className="hidden font-mono text-slate-400 sm:inline">{new Date(clock).toLocaleString('en-IN', { hour12: false })}</span>
         </div>
       </header>

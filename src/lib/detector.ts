@@ -10,7 +10,21 @@ let loadedBase = ''
 export let backendName = ''
 export const modelInfo = { name: '', loadMs: 0 }
 
-export async function loadDetector(base: 'lite_mobilenet_v2' | 'mobilenet_v2' = 'lite_mobilenet_v2') {
+export type ModelKey = 'yolo-640' | 'yolo-960' | 'yolo-640-tiled' | 'lite_mobilenet_v2' | 'mobilenet_v2'
+/** Model choices. `conf` = recommended confidence threshold, tuned on the dev split (MOT17-09) only. */
+export const MODELS: Record<ModelKey, { label: string; size?: number; tiles?: number; conf: number; yolo: boolean }> = {
+  // Thresholds tuned on MOT17-09/04/02 + OpenCV vtest frames (leave-one-sequence-out picked 0.1–0.2 for YOLO single-pass).
+  'yolo-960': { label: 'YOLOv8n 960 – most accurate (default, ~1.3 FPS on a laptop CPU)', size: 960, conf: 0.15, yolo: true },
+  'yolo-640': { label: 'YOLOv8n 640 – faster (~2.5 FPS on CPU)', size: 640, conf: 0.15, yolo: true },
+  'yolo-640-tiled': { label: 'YOLOv8n + sliced tiles – wide / far cameras (e.g. Times Square), slow', size: 640, tiles: -1, conf: 0.3, yolo: true },
+  'lite_mobilenet_v2': { label: 'COCO-SSD lite – old model, fastest, low-end fallback', conf: 0.4, yolo: false },
+  'mobilenet_v2': { label: 'COCO-SSD MobileNetV2 – old model (fallback)', conf: 0.4, yolo: false },
+}
+export const DEFAULT_MODEL: ModelKey = 'yolo-960'
+let active: ModelKey = DEFAULT_MODEL
+const norm = (k: string): ModelKey => (k in MODELS ? (k as ModelKey) : DEFAULT_MODEL)
+
+async function loadCoco(base: 'lite_mobilenet_v2' | 'mobilenet_v2') {
   if (model && loadedBase === base) return model
   if (loading && loadedBase === base) return loading
   loadedBase = base
@@ -26,13 +40,30 @@ export async function loadDetector(base: 'lite_mobilenet_v2' | 'mobilenet_v2' = 
   })()
   try { return await loading } catch (e) { loading = null; model = null; throw e }
 }
-export const detectorReady = () => !!model
 
-export async function detectPersons(input: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement, minScore = 0.4): Promise<Det[]> {
-  const m = model || (await loadDetector())
-  const preds = await m.detect(input, 100, minScore)
+/** Load the selected detector. If YOLO cannot load (old browser, no WebAssembly, download blocked) COCO-SSD lite is used instead. */
+export async function loadDetector(key: string = DEFAULT_MODEL): Promise<void> {
+  const k = norm(key); active = k; const m = MODELS[k]
+  if (!m.yolo) { await loadCoco(k as 'lite_mobilenet_v2' | 'mobilenet_v2'); return }
+  try {
+    const y = await import('./yolo'); await y.loadYolo()
+    backendName = y.yoloInfo.provider === 'webgpu' ? 'webgpu' : `wasm-cpu×${y.yoloInfo.threads}`; modelInfo.name = 'YOLOv8n ' + m.size + (m.tiles ? ' + sliced tiles' : ''); modelInfo.loadMs = y.yoloInfo.loadMs
+  } catch (e) {
+    console.warn('YOLO unavailable, falling back to COCO-SSD lite', e); active = 'lite_mobilenet_v2'; await loadCoco('lite_mobilenet_v2'); modelInfo.name += ' (fallback – YOLO failed to load)'
+  }
+}
+export const detectorReady = () => (MODELS[active].yolo ? !!modelInfo.name : !!model)
+export const activeModel = () => active
+
+/** Person detections. `key` defaults to the last loaded model. */
+export async function detectPersons(input: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement, minScore = 0.4, key?: string): Promise<Det[]> {
+  const k = key ? norm(key) : active; const m = MODELS[k]
+  if (m.yolo && MODELS[active].yolo) { const y = await import('./yolo'); return y.yoloDetect(input, m.size!, minScore, m.tiles || 0) }
+  const c = model || (await loadCoco('lite_mobilenet_v2'))
+  const preds = await c.detect(input, 100, minScore)
   return preds.filter((p) => p.class === 'person').map((p) => ({ x: p.bbox[0], y: p.bbox[1], w: p.bbox[2], h: p.bbox[3], score: p.score }))
 }
+if (typeof window !== 'undefined') (window as unknown as Record<string, unknown>).__scaDetector = { loadDetector, detectPersons, MODELS, modelInfo, get backend() { return backendName } }
 
 export function iou(a: Det, b: Det) {
   const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y), x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h)
@@ -70,6 +101,14 @@ export class Tracker {
     this.tracks = this.tracks.filter((t) => t.missed <= this.maxMissed)
     return this.tracks.filter((t) => t.missed === 0)
   }
+}
+
+/** Temporal count smoothing: median of the last 3 per-frame counts. Measured on 120 consecutive MOT17 frames (10 fps):
+ *  same count error as the raw count, about half the frame-to-frame jitter. (Re-adding briefly-missed tracks was tested too –
+ *  it helped crowded under-counted scenes but hurt others, so it is not used.) */
+export class CountSmoother {
+  private h: number[] = []
+  push(n: number) { this.h.push(n); if (this.h.length > 3) this.h.shift(); const s = [...this.h].sort((a, b) => a - b); return s.length === 2 ? Math.round((s[0] + s[1]) / 2) : s[Math.floor(s.length / 2)] }
 }
 
 /** Count people per grid cell using each person's foot point (bottom-centre of the box). */

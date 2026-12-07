@@ -1,0 +1,82 @@
+{
+ "lite_mobilenet_v2": {
+  "MOT17-04": {
+   "frames": 60,
+   "gt_mean": 40.4,
+   "raw_MAE": 28.92,
+   "smoothed_MAE": 28.1,
+   "raw_jitter": 1.25,
+   "smoothed_jitter": 0.83,
+   "gt_jitter": 0.51
+  },
+  "MOT17-02": {
+   "frames": 60,
+   "gt_mean": 13.0,
+   "raw_MAE": 5.88,
+   "smoothed_MAE": 5.12,
+   "raw_jitter": 0.93,
+   "smoothed_jitter": 0.85,
+   "gt_jitter": 0.88
+  }
+ },
+ "mobilenet_v2": {
+  "MOT17-04": {
+   "frames": 60,
+   "gt_mean": 40.4,
+   "raw_MAE": 28.47,
+   "smoothed_MAE": 27.78,
+   "raw_jitter": 1.19,
+   "smoothed_jitter": 0.81,
+   "gt_jitter": 0.51
+  },
+  "MOT17-02": {
+   "frames": 60,
+   "gt_mean": 13.0,
+   "raw_MAE": 6.12,
+   "smoothed_MAE": 5.0,
+   "raw_jitter": 1.0,
+   "smoothed_jitter": 0.66,
+   "gt_jitter": 0.88
+  }
+ },
+ "yolo-640": {
+  "MOT17-04": {
+   "frames": 60,
+   "gt_mean": 40.4,
+   "raw_MAE": 12.5,
+   "smoothed_MAE": 18.57,
+   "raw_jitter": 1.51,
+   "smoothed_jitter": 0.53,
+   "gt_jitter": 0.51
+  },
+  "MOT17-02": {
+   "frames": 60,
+   "gt_mean": 13.0,
+   "raw_MAE": 2.5,
+   "smoothed_MAE": 3.15,
+   "raw_jitter": 1.88,
+   "smoothed_jitter": 0.76,
+   "gt_jitter": 0.88
+  }
+ },
+ "yolo-960": {
+  "MOT17-04": {
+   "frames": 60,
+   "gt_mean": 40.4,
+   "raw_MAE": 3.78,
+   "smoothed_MAE": 11.13,
+   "raw_jitter": 2.03,
+   "smoothed_jitter": 0.56,
+   "gt_jitter": 0.51
+  },
+  "MOT17-02": {
+   "frames": 60,
+   "gt_mean": 13.0,
+   "raw_MAE": 5.32,
+   "smoothed_MAE": 4.13,
+   "raw_jitter": 1.93,
+   "smoothed_jitter": 0.71,
+   "gt_jitter": 0.88
+  }
+ }
+}

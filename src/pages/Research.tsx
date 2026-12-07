@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Download, FlaskConical, Upload } from 'lucide-react'
 import { Field, Notice, PageHeader } from '../components/ui'
 import { actor, log, setState, useStore } from '../lib/store'
-import { backendName, detectPersons, loadDetector } from '../lib/detector'
+import { MODELS, backendName, detectPersons, loadDetector } from '../lib/detector'
 import { detectionMetrics, mae, mse, rmse, type Box } from '../lib/metrics'
 import { download, fmtTime, parseCSV, toCSV, uid } from '../lib/util'
 import type { ResearchResult } from '../lib/types'
@@ -34,11 +34,11 @@ export default function Research() {
     const list = imgs.filter((f) => (kind === 'detection' ? gtBoxes : gtCounts)[fileKey(f.name)] !== undefined)
     if (!list.length) { setBusy('No uploaded image matches a ground-truth row (match by filename).'); return }
     await loadDetector(base); const evalImgs: { gt: Box[]; pred: Box[] }[] = []; const gt: number[] = [], pr: number[] = []; let total = 0
-    for (let i = 0; i < list.length; i++) { setBusy(`Running COCO-SSD ${i + 1}/${list.length}…`); const { im, url } = await loadImg(list[i]); const t0 = performance.now()
+    for (let i = 0; i < list.length; i++) { setBusy(`Running ${MODELS[base]?.label || base} ${i + 1}/${list.length}…`); const { im, url } = await loadImg(list[i]); const t0 = performance.now()
       const d = await detectPersons(im, kind === 'detection' ? 0.05 : minConf); total += performance.now() - t0; URL.revokeObjectURL(url)
       if (kind === 'detection') evalImgs.push({ gt: gtBoxes[fileKey(list[i].name)], pred: d.map((b) => ({ ...b, score: b.score })) })
       else { gt.push(gtCounts[fileKey(list[i].name)]); pr.push(d.length) } }
-    const fps = (1000 * list.length) / total; const model = `COCO-SSD ${base} (browser, ${backendName})`
+    const fps = (1000 * list.length) / total; const model = `${MODELS[base]?.label || base} (browser, ${backendName})`
     if (kind === 'detection') { const m = detectionMetrics(evalImgs.map((e) => ({ gt: e.gt, pred: e.pred }))); const atThr = detectionMetrics(evalImgs.map((e) => ({ gt: e.gt, pred: e.pred.filter((p) => (p.score ?? 0) >= minConf) })))
       add({ kind, model, dataset: ds, n: list.length, metrics: { precision: atThr.precision, recall: atThr.recall, f1: atThr.f1, map50: m.ap50, fps, gt_boxes: m.nGt }, note: `P/R/F1 at conf ≥ ${minConf}; AP@50 over all scores ≥ 0.05` }) }
     else add({ kind, model, dataset: ds, n: list.length, metrics: { mae: mae(gt, pr), mse: mse(gt, pr), rmse: rmse(gt, pr), fps } })

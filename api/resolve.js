@@ -189,7 +189,7 @@ async function resolveAny(raw, q, depth = 0) {
 }
 module.exports = async (req, res) => {
   let raw = String((req.query && req.query.url) || new URL(req.url, 'http://x').searchParams.get('url') || '').trim()
-  const q = Math.min(480, Math.max(144, +((req.query && req.query.q) || 360) || 360))
+  const q = Math.min(1080, Math.max(144, +((req.query && req.query.q) || 360) || 360)) // the app asks for more pixels when a small-object (tiled) model is selected
   if (!raw) return json(res, 400, { ok: false, reason: 'Missing ?url=' })
   if (!/^[a-z]+:\/\//i.test(raw) && !/^[A-Za-z0-9_-]{11}$/.test(raw)) raw = 'https://' + raw
   try {

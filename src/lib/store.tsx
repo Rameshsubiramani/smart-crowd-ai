@@ -53,6 +53,8 @@ export async function loadState() {
       assignedLocations: 'assigned' in a ? a.assigned! : [], active: true, createdAt: Date.now() } as User }))
   }
   const settings: Settings = { ...defaultSettings, ...(saved.settings || {}), thresholds: { ...defaultSettings.thresholds, ...(saved.settings?.thresholds || {}) } }
+  // v2 detector upgrade: move saved COCO-SSD settings to the new YOLO default once (the user can switch back in AI Human Detection).
+  if ((settings.detectorVersion || 1) < 2) { settings.modelBase = defaultSettings.modelBase; settings.minConfidence = defaultSettings.minConfidence; settings.smoothCounts = true; settings.detectorVersion = 2 }
   let measurements: Measurement[] = []
   try { measurements = ((await idbGet('sca-measurements')) as Measurement[]) || [] } catch { measurements = [] }
   const cutoff = Date.now() - settings.retentionDays * 86400e3

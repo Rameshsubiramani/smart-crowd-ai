@@ -73,3 +73,16 @@ Frontend: Vercel (static Vite build + the `api/` serverless functions for link r
 No facial recognition · frames are processed on-device in the browser · uploaded videos never leave the device · only aggregate counts are stored · explicit camera consent + always-visible camera indicator · configurable retention · access logging · diversion uses only administrator-verified routes and never directs people automatically.
 
 Sample video: OpenCV `samples/data/vtest.avi` (pedestrians), re-encoded to WebM.
+
+## Person detector (v2): YOLOv8n in the browser
+
+- **Default:** YOLOv8n at 960 px, running in the browser with onnxruntime-web. It uses WebGPU when the GPU is real and faster, otherwise WebAssembly on the CPU in a worker thread, so the page stays responsive. The 12.9 MB model loads from jsDelivr (tag `model-v1`). The WASM runtime also loads from jsDelivr.
+- **Selector (AI Human Detection page):**
+  - YOLOv8n 960 (default)
+  - YOLOv8n 640 (about 2× faster)
+  - YOLOv8n + sliced tiles: SAHI-style, about 320 px source tiles plus a full-frame pass, merged with NMS, for wide or far cameras. Slow.
+  - COCO-SSD lite / MobileNetV2: the old models, kept as fallbacks.
+  - If YOLO cannot load, the app falls back to COCO-SSD lite automatically.
+- **Live counts:** smoothed by the median of the last 3 frames. Tracking IDs are unchanged.
+- **Evaluation:** see `research/detector-eval/`. It uses 33 annotated frames (MOT17-09/04/02 plus OpenCV vtest, 612 people), measured in Chrome. Thresholds are picked with leave-one-sequence-out tuning.
+- **Licence:** the model weights are Ultralytics YOLOv8 (AGPL-3.0).

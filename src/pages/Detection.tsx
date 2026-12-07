@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Gauge, ImageUp, ScanSearch } from 'lucide-react'
 import { Field, Notice, PageHeader, Stat } from '../components/ui'
-import { backendName, detectPersons, loadDetector, modelInfo, type Det } from '../lib/detector'
+import { MODELS, backendName, detectPersons, loadDetector, modelInfo, type Det } from '../lib/detector'
 import { actor, log, setState, useStore } from '../lib/store'
 import { backendFetch } from '../lib/backend'
 
@@ -28,7 +28,7 @@ export default function Detection() {
     try { await loadDetector(settings.modelBase); await detectPersons(el, settings.minConfidence); const t0 = performance.now(); for (let i = 0; i < n; i++) await detectPersons(el, settings.minConfidence); total = performance.now() - t0 }
     catch (e) { setBusy(''); setInfo('Benchmark failed: ' + String((e as Error)?.message || e)); return }
     setBench({ n, ms: total / n, fps: (1000 * n) / total }); setBusy('')
-    setState((s) => ({ research: [{ id: 'R-' + Date.now(), ts: Date.now(), kind: 'detection', model: `COCO-SSD ${settings.modelBase} (browser, ${backendName})`, dataset: 'FPS benchmark on user image', metrics: { fps: (1000 * n) / total, ms_per_frame: total / n }, n }, ...s.research] }))
+    setState((s) => ({ research: [{ id: 'R-' + Date.now(), ts: Date.now(), kind: 'detection', model: `${MODELS[settings.modelBase]?.label || settings.modelBase} (browser, ${backendName})`, dataset: 'FPS benchmark on user image', metrics: { fps: (1000 * n) / total, ms_per_frame: total / n }, n }, ...s.research] }))
   }
   const sampleFrame = async () => {
     setBusy('Loading sample frame…')
@@ -55,7 +55,8 @@ export default function Detection() {
       <div className="space-y-4">
         <div className="card space-y-3">
           <div className="card-title">Model configuration</div>
-          <Field label="Browser model"><select className="input" value={settings.modelBase} onChange={(e) => set({ modelBase: e.target.value as typeof settings.modelBase })} data-testid="det-model"><option value="lite_mobilenet_v2">COCO-SSD lite MobileNetV2 (fast)</option><option value="mobilenet_v2">COCO-SSD MobileNetV2 (more accurate)</option></select></Field>
+          <Field label="Browser model"><select className="input" value={settings.modelBase} onChange={(e) => { const k = e.target.value as typeof settings.modelBase; set({ modelBase: k, minConfidence: MODELS[k].conf }) }} data-testid="det-model">{(Object.keys(MODELS) as (keyof typeof MODELS)[]).map((k) => <option key={k} value={k}>{MODELS[k].label}</option>)}</select></Field>
+          <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={settings.smoothCounts} onChange={(e) => set({ smoothCounts: e.target.checked })} data-testid="det-smooth" />Smooth live counts (median of last 3 frames – removes 1-frame flicker)</label>
           <Field label={`Min confidence: ${settings.minConfidence.toFixed(2)}`}><input type="range" min={0.1} max={0.9} step={0.05} value={settings.minConfidence} onChange={(e) => set({ minConfidence: +e.target.value })} className="w-full" /></Field>
           <Notice>No facial recognition: only the generic “person” class is used; no faces, identities or biometrics are extracted or stored.</Notice>
         </div>
@@ -71,7 +72,7 @@ export default function Detection() {
           <button className="btn-ghost btn-xs mt-2" data-testid="det-model-info" onClick={async () => {
             if (backend.status === 'connected') { try { setYolo(JSON.stringify(await backendFetch('/api/model/info'), null, 1)) } catch (e) { setYolo(String(e)) } return }
             try { await loadDetector(settings.modelBase) } catch { /* reported below */ }
-            setYolo(JSON.stringify({ mode: 'in-browser (backend not connected)', model: modelInfo.name || `COCO-SSD (${settings.modelBase})`, runtime: 'TensorFlow.js', tf_backend: backendName || 'not loaded', classes_used: ['person'], load_ms: Math.round(modelInfo.loadMs), min_confidence: settings.minConfidence, tracker: 'IoU + centroid (ByteTrack-style, browser)', face_recognition: false }, null, 1))
+            setYolo(JSON.stringify({ mode: 'in-browser (backend not connected)', model: modelInfo.name || settings.modelBase, runtime: MODELS[settings.modelBase]?.yolo ? 'onnxruntime-web' : 'TensorFlow.js', backend: backendName || 'not loaded', count_smoothing: settings.smoothCounts, classes_used: ['person'], load_ms: Math.round(modelInfo.loadMs), min_confidence: settings.minConfidence, tracker: 'IoU + centroid (ByteTrack-style, browser)', face_recognition: false }, null, 1))
           }}>{backend.status === 'connected' ? 'Query backend model' : 'Show active model info'}</button>
           {yolo && <pre className="mt-2 overflow-auto rounded bg-navy-950 p-2 text-[11px]">{yolo}</pre>}
         </div>

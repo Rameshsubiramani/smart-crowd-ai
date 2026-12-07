@@ -1,0 +1,105 @@
+// YOLOv8n person detector running in the browser with onnxruntime-web (WebGPU when available, otherwise WebAssembly on the CPU).
+// Person class only; no face recognition. Model: Ultralytics YOLOv8n (COCO, AGPL-3.0), exported to ONNX.
+import type { InferenceSession, Tensor } from 'onnxruntime-web'
+import type { Det } from './detector'
+
+export const ORT_VERSION = '1.23.2'
+// 12.9 MB model served from the GitHub repo through jsDelivr (pinned tag, cached by the browser); same-origin copy as fallback (local runs).
+export const MODEL_URL = 'https://cdn.jsdelivr.net/gh/Rameshsubiramani/smart-crowd-ai@model-v1/public/models/yolov8n.onnx'
+const MODEL_CDN = './models/yolov8n.onnx'
+type Ort = typeof import('onnxruntime-web')
+let ort: Ort | null = null
+let session: InferenceSession | null = null
+let loading: Promise<InferenceSession> | null = null
+export const yoloInfo = { provider: '', loadMs: 0, threads: 1 }
+
+export async function loadYolo(): Promise<InferenceSession> {
+  if (session) return session
+  if (loading) return loading
+  loading = (async () => {
+    const t0 = performance.now()
+    ort = await import('onnxruntime-web')
+    ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`
+    // Multi-threading needs cross-origin isolation (COOP/COEP), which would break the YouTube/Twitch embeds, so 1 thread.
+    ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1
+    yoloInfo.threads = ort.env.wasm.numThreads as number
+    let buf: ArrayBuffer
+    try { const r = await fetch(MODEL_URL); if (!r.ok) throw new Error(String(r.status)); buf = await r.arrayBuffer() }
+    catch { const r = await fetch(MODEL_CDN); if (!r.ok) throw new Error('Could not download the YOLO model (' + r.status + ')'); buf = await r.arrayBuffer() }
+    const q = new URLSearchParams(location.search); const want = q.get('ep') // ?ep=wasm forces CPU (used for benchmarks)
+    let gpu = false
+    if (!want || want === 'webgpu') try {
+      const ad = await (navigator as unknown as { gpu?: { requestAdapter(): Promise<{ isFallbackAdapter?: boolean; info?: { vendor?: string; architecture?: string; description?: string } } | null> } }).gpu?.requestAdapter()
+      const sw = !!ad && (ad.isFallbackAdapter || /swiftshader|llvmpipe|software/i.test(`${ad.info?.vendor} ${ad.info?.architecture} ${ad.info?.description}`))
+      gpu = !!ad && (!sw || want === 'webgpu') // software "GPUs" are far slower than WASM
+    } catch { gpu = false }
+    const eps: string[] = want ? [want] : gpu ? ['webgpu', 'wasm'] : ['wasm']
+    // CPU only: run WASM inference in ORT's proxy worker so the page stays responsive while a frame (or its tiles) is processed.
+    if (eps[0] === 'wasm' && q.get('proxy') !== '0') ort.env.wasm.proxy = true
+    let lastErr: unknown
+    for (const ep of eps) {
+      try {
+        session = await ort.InferenceSession.create(buf, { executionProviders: [ep], graphOptimizationLevel: 'all' })
+        // warm-up (WebGPU compiles shaders on the first run)
+        const x = new ort.Tensor('float32', new Float32Array(3 * 640 * 640), [1, 3, 640, 640]); await session.run({ [session.inputNames[0]]: x })
+        if (ep === 'webgpu' && !want) { // keep WebGPU only if it is actually faster than the CPU path (~350 ms per 640 frame on a laptop CPU)
+          const t = performance.now(); await session.run({ [session.inputNames[0]]: x }); if (performance.now() - t > 300) { await session.release(); session = null; continue }
+        }
+        yoloInfo.provider = ep; break
+      } catch (e) { lastErr = e; session = null }
+    }
+    if (!session) throw lastErr
+    yoloInfo.loadMs = performance.now() - t0
+    return session
+  })()
+  try { return await loading } catch (e) { loading = null; throw e }
+}
+
+let queue: Promise<unknown> = Promise.resolve() // one inference at a time (several tiles may share the session)
+const serial = <T,>(f: () => Promise<T>): Promise<T> => { const p = queue.then(f, f); queue = p.catch(() => undefined); return p }
+
+type Src = HTMLVideoElement | HTMLImageElement | HTMLCanvasElement
+const srcSize = (s: Src) => s instanceof HTMLVideoElement ? [s.videoWidth, s.videoHeight] : s instanceof HTMLImageElement ? [s.naturalWidth, s.naturalHeight] : [s.width, s.height]
+let cv: HTMLCanvasElement | null = null
+
+/** One letterboxed pass over the crop (sx,sy,sw,sh) at S×S input. Returns boxes in source pixels. */
+async function pass(src: Src, S: number, sx: number, sy: number, sw: number, sh: number, minScore: number): Promise<Det[]> {
+  const sess = await loadYolo(); const o = ort!
+  cv ||= document.createElement('canvas'); cv.width = S; cv.height = S
+  const ctx = cv.getContext('2d', { willReadFrequently: true })!
+  const r = Math.min(S / sw, S / sh), nw = Math.round(sw * r), nh = Math.round(sh * r), px = Math.floor((S - nw) / 2), py = Math.floor((S - nh) / 2)
+  ctx.fillStyle = 'rgb(114,114,114)'; ctx.fillRect(0, 0, S, S); ctx.drawImage(src, sx, sy, sw, sh, px, py, nw, nh)
+  const px8 = ctx.getImageData(0, 0, S, S).data; const N = S * S; const f = new Float32Array(3 * N)
+  for (let i = 0, j = 0; i < N; i++, j += 4) { f[i] = px8[j] / 255; f[i + N] = px8[j + 1] / 255; f[i + 2 * N] = px8[j + 2] / 255 }
+  const out = await serial(() => sess.run({ [sess.inputNames[0]]: new o.Tensor('float32', f, [1, 3, S, S]) }))
+  const t = out[sess.outputNames[0]] as Tensor; const d = t.data as Float32Array; const A = t.dims[2] // [1, 84, A]
+  const res: Det[] = []
+  for (let a = 0; a < A; a++) {
+    const sc = d[4 * A + a]; if (sc < minScore) continue // row 4 = class 0 "person"
+    const cx = d[a], cy = d[A + a], w = d[2 * A + a], h = d[3 * A + a]
+    res.push({ x: (cx - w / 2 - px) / r + sx, y: (cy - h / 2 - py) / r + sy, w: w / r, h: h / r, score: sc })
+  }
+  return res
+}
+
+function iou(a: Det, b: Det) { const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y), x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h); const i = Math.max(0, x2 - x1) * Math.max(0, y2 - y1); return i / (a.w * a.h + b.w * b.h - i || 1) }
+export function nms(ds: Det[], thr = 0.5) { const s = ds.sort((a, b) => b.score - a.score), keep: Det[] = []; for (const d of s) if (keep.every((k) => iou(k, d) < thr)) keep.push(d); return keep }
+
+/** Person detection. tiles=n (or -1 = auto from the frame width) adds a SAHI-style n×n sliced pass (20 % overlap) for small/far people on wide cameras;
+ *  boxes cut by an inner tile edge are dropped (the full-frame pass covers those people) and all passes are merged with NMS. */
+export async function yoloDetect(src: Src, S: number, minScore: number, tiles = 0): Promise<Det[]> {
+  const [W, H] = srcSize(src); if (!W || !H) return []
+  const all = await pass(src, S, 0, 0, W, H, minScore)
+  if (tiles < 0) tiles = Math.max(2, Math.min(4, Math.round(W / 320))) // auto: ~320 px source tiles, upscaled to S (2×2 … 4×4)
+  if (tiles > 1) {
+    const ov = 0.2, tw = Math.floor(W / (tiles - (tiles - 1) * ov)), th = Math.floor(H / (tiles - (tiles - 1) * ov))
+    for (let i = 0; i < tiles; i++) for (let j = 0; j < tiles; j++) {
+      const x0 = Math.floor(j * tw * (1 - ov)), y0 = Math.floor(i * th * (1 - ov)), cw = Math.min(tw, W - x0), ch = Math.min(th, H - y0)
+      for (const b of await pass(src, S, x0, y0, cw, ch, minScore)) {
+        const cut = (b.x < x0 + 2 && x0 > 0) || (b.y < y0 + 2 && y0 > 0) || (b.x + b.w > x0 + cw - 2 && x0 + cw < W) || (b.y + b.h > y0 + ch - 2 && y0 + ch < H)
+        if (!cut) all.push(b)
+      }
+    }
+  }
+  return nms(all, 0.5)
+}

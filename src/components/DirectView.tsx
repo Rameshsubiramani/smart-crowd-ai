@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Tracker, detectPersons, loadDetector, regionCounts } from '../lib/detector'
-import { addMeasurement, getState } from '../lib/store'
+import { CountSmoother, Tracker, detectPersons, loadDetector, regionCounts } from '../lib/detector'
+import { addMeasurement, getState, useStore } from '../lib/store'
 import { DetectorView, type FrameStats } from './DetectorView'
 
 export const isVideoUrl = (u: string) => /\.(mp4|webm|ogv|mov|m4v)(\?|#|$)/i.test(u)
@@ -19,12 +19,13 @@ export function DirectView({ url, running, cameraId, onStats, testid, source = '
   const img = useRef<HTMLImageElement>(null); const cv = useRef<HTMLCanvasElement>(null)
   const [cors, setCors] = useState(true); const [err, setErr] = useState(''); const [count, setCount] = useState<number | null>(null); const [tick, setTick] = useState(0)
   const runRef = useRef(running); runRef.current = running
+  const modelKey = useStore((s) => s.settings.modelBase)
   const video = isVideoUrl(url); const snap = isSnapshot(url)
   useEffect(() => { setCors(true); setErr(''); setCount(null) }, [url])
   useEffect(() => { if (!snap || !running) return; const i = setInterval(() => setTick((t) => t + 1), refreshMs); return () => clearInterval(i) }, [snap, running, refreshMs])
   useEffect(() => {
     if (video || !running || !cors) return
-    let alive = true; const tracker = new Tracker(); let last = 0, lastT = performance.now(), fps = 0, frames = 0
+    let alive = true; const tracker = new Tracker(); const smoother = new CountSmoother(); let last = 0, lastT = performance.now(), fps = 0, frames = 0
     loadDetector(getState().settings.modelBase).catch((e) => setErr('Model error: ' + String(e?.message || e)))
     const loop = async () => {
       if (!alive) return
@@ -36,14 +37,14 @@ export function DirectView({ url, running, cameraId, onStats, testid, source = '
           const W = im.naturalWidth, H = im.naturalHeight; const tracks = tracker.update(dets); const regions = regionCounts(dets, W, H, st.gridRows, st.gridCols)
           c.width = W; c.height = H; const ctx = c.getContext('2d')!; ctx.clearRect(0, 0, W, H); ctx.lineWidth = Math.max(2, W / 320); ctx.font = `bold ${Math.max(11, H / 34)}px monospace`
           for (const t of tracks) { ctx.strokeStyle = `hsl(${(t.id * 67) % 360} 90% 60%)`; ctx.strokeRect(t.x, t.y, t.w, t.h); ctx.fillStyle = ctx.strokeStyle; ctx.fillText(`ID ${t.id}`, t.x + 2, Math.max(12, t.y - 4)) }
-          setCount(dets.length); onStats?.({ count: dets.length, fps, regions, tracks, inferMs: t1 - t0, frames, t: t1 / 1000, uniqueIds: tracker.nextId - 1 })
-          if (t1 - last >= st.sampleEveryMs) { last = t1; addMeasurement({ cameraId, count: dets.length, source, regions, grid: [st.gridRows, st.gridCols], fps }) }
+          const n = st.smoothCounts ? smoother.push(dets.length) : dets.length; setCount(n); onStats?.({ count: n, fps, regions, tracks, inferMs: t1 - t0, frames, t: t1 / 1000, uniqueIds: tracker.nextId - 1 })
+          if (t1 - last >= st.sampleEveryMs) { last = t1; addMeasurement({ cameraId, count: n, source, regions, grid: [st.gridRows, st.gridCols], fps }) }
         } catch (e) { const m = String((e as Error)?.message || e); if (/tainted|cross-origin|SecurityError/i.test(m)) setCors(false); else setErr(m) }
       }
       setTimeout(loop, Math.max(250, st.detectIntervalMs * 3))
     }
     loop(); return () => { alive = false }
-  }, [video, running, cors, cameraId])
+  }, [video, running, cors, cameraId, modelKey])
   if (video) return <DetectorView testid={testid} src={running ? url : undefined} loop running={running} cameraId={cameraId} source="live" onStats={onStats} />
   const src = running ? url + (snap ? (url.includes('?') ? '&' : '?') + '_t=' + tick : '') : ''
   return <div className="relative overflow-hidden rounded-xl bg-black" data-testid={testid}>

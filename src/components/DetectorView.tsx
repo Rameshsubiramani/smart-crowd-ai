@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Heat, Tracker, detectPersons, loadDetector, regionCounts, type Track } from '../lib/detector'
+import { CountSmoother, Heat, Tracker, detectPersons, loadDetector, regionCounts, type Track } from '../lib/detector'
 import { addMeasurement, getState, useStore } from '../lib/store'
 import type { Source } from '../lib/types'
 
@@ -17,7 +17,7 @@ export function DetectorView({ stream, src, hlsSrc, running, cameraId, source, o
   const cbRef = useRef(onStats); cbRef.current = onStats
   const mErrRef = useRef(onMediaError); mErrRef.current = onMediaError; const dErrRef = useRef(onDetectError); dErrRef.current = onDetectError
 
-  useEffect(() => { loadDetector(settings.modelBase).then(() => setStatus('ready')).catch((e) => { setStatus('error'); setErr(String(e?.message || e)) }) }, [settings.modelBase])
+  useEffect(() => { setStatus('loading-model'); loadDetector(settings.modelBase).then(() => setStatus('ready')).catch((e) => { setStatus('error'); setErr(String(e?.message || e)) }) }, [settings.modelBase])
   const [vidErr, setVidErr] = useState('')
   useEffect(() => { setVidErr('') }, [src])
   useEffect(() => { const v = videoRef.current; if (v && (src || hlsSrc) && running && v.paused && !v.ended) v.play().catch(() => {}) }, [running, src, hlsSrc])
@@ -29,11 +29,12 @@ export function DetectorView({ stream, src, hlsSrc, running, cameraId, source, o
       const Hls = (await import('hls.js')).default
       if (dead) return
       if (Hls.isSupported()) {
-        const h = new Hls({ capLevelToPlayerSize: true, maxMaxBufferLength: 20, liveSyncDurationCount: 3, maxBufferLength: 12, backBufferLength: 6, enableWorker: true, fragLoadingMaxRetry: 4, manifestLoadingMaxRetry: 2 })
+        const mk = getState().settings.modelBase; const tiled = mk === 'yolo-640-tiled'; const maxH = tiled ? 1080 : mk === 'yolo-960' ? 720 : 480 // small/far people need real pixels
+        const h = new Hls({ capLevelToPlayerSize: maxH <= 480, maxMaxBufferLength: 20, liveSyncDurationCount: 3, maxBufferLength: 12, backBufferLength: 6, enableWorker: true, fragLoadingMaxRetry: 4, manifestLoadingMaxRetry: 2 })
         hls = h
         h.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) { mErrRef.current?.(`HLS ${d.type}: ${d.details}${d.response?.code ? ' (HTTP ' + d.response.code + ')' : ''}`); h.destroy(); hls = null } })
-        h.on(Hls.Events.MANIFEST_PARSED, (_e, d) => { // keep bandwidth low: the detector works on ≤480p frames anyway
-          let cap = -1; d.levels.forEach((l, i) => { if (l.height && l.height <= 480) cap = i }); if (cap >= 0) h.autoLevelCapping = cap
+        h.on(Hls.Events.MANIFEST_PARSED, (_e, d) => { // keep bandwidth low: single-pass detection works on ≤480p frames; tiled mode uses up to 1080p
+          let cap = -1; d.levels.forEach((l, i) => { if (l.height && l.height <= maxH) cap = i }); if (cap >= 0) { h.autoLevelCapping = cap; if (maxH > 480) { h.startLevel = cap; h.nextLevel = cap } }
           if (runRef.current) v.play().catch(() => {}) })
         h.loadSource(hlsSrc); h.attachMedia(v)
       } else if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = hlsSrc; v.play().catch(() => {}) }
@@ -45,7 +46,7 @@ export function DetectorView({ stream, src, hlsSrc, running, cameraId, source, o
 
   useEffect(() => {
     if (status !== 'ready') return
-    let alive = true; const tracker = new Tracker(); const heat = new Heat(); let last = performance.now(); let fps = 0; let lastSample = 0; let frames = 0
+    let alive = true; const tracker = new Tracker(); const smoother = new CountSmoother(); const heat = new Heat(); let last = performance.now(); let fps = 0; let lastSample = 0; let frames = 0
     const tick = async () => {
       if (!alive) return
       const v = videoRef.current, c = canvasRef.current
@@ -60,9 +61,10 @@ export function DetectorView({ stream, src, hlsSrc, running, cameraId, source, o
           const regions = regionCounts(dets, W, H, st.gridRows, st.gridCols)
           heat.add(dets, W, H)
           draw(c, W, H, tracks, regions, st.gridRows, st.gridCols, st.showHeatmap ? heat.render() : null)
-          const s: FrameStats = { count: dets.length, fps, regions, tracks, inferMs: t1 - t0, frames, t: v.currentTime, uniqueIds: tracker.nextId - 1 }
+          const count = st.smoothCounts ? smoother.push(dets.length) : dets.length
+          const s: FrameStats = { count, fps, regions, tracks, inferMs: t1 - t0, frames, t: v.currentTime, uniqueIds: tracker.nextId - 1 }
           setStats(s); cbRef.current?.(s)
-          if (cameraId && t1 - lastSample >= st.sampleEveryMs) { lastSample = t1; addMeasurement({ cameraId, count: dets.length, source, regions, grid: [st.gridRows, st.gridCols], fps }) }
+          if (cameraId && t1 - lastSample >= st.sampleEveryMs) { lastSample = t1; addMeasurement({ cameraId, count, source, regions, grid: [st.gridRows, st.gridCols], fps }) }
         } catch (e) { const m = String((e as Error)?.message || e); setErr(m); dErrRef.current?.(m) }
       } else if (!runRef.current && c) { c.getContext('2d')?.clearRect(0, 0, c.width, c.height); last = performance.now() }
       setTimeout(tick, st.detectIntervalMs)

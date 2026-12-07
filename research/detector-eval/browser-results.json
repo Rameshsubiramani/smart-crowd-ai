@@ -1,0 +1,541 @@
+{
+ "per_split": {
+  "lite_mobilenet_v2": {
+   "name": "COCO-SSD (lite_mobilenet_v2)",
+   "backend": "webgl",
+   "thr_dev": 0.45,
+   "dev": {
+    "P": 0.902,
+    "R": 0.552,
+    "F1": 0.685,
+    "MAE": 2.6,
+    "TP": 37,
+    "FP": 4,
+    "FN": 30
+   },
+   "test": {
+    "P": 0.597,
+    "R": 0.174,
+    "F1": 0.27,
+    "MAE": 17.65,
+    "TP": 95,
+    "FP": 64,
+    "FN": 450
+   },
+   "all": {
+    "P": 0.66,
+    "R": 0.216,
+    "F1": 0.325,
+    "MAE": 13.09,
+    "TP": 132,
+    "FP": 68,
+    "FN": 480
+   },
+   "ms_mean": 395,
+   "fps": 2.53,
+   "ms_by_seq": {
+    "MOT17-09": 374,
+    "MOT17-04": 387,
+    "MOT17-02": 434,
+    "vtest": 364
+   },
+   "sweep_test": {
+    "0.05": 0.234,
+    "0.1": 0.31,
+    "0.15": 0.334,
+    "0.2": 0.33,
+    "0.25": 0.324,
+    "0.3": 0.32,
+    "0.35": 0.302,
+    "0.4": 0.29,
+    "0.45": 0.27,
+    "0.5": 0.236,
+    "0.55": 0.204,
+    "0.6": 0.173
+   },
+   "times_square": {
+    "KHy_n-EMWY8_1.jpg": 0,
+    "KHy_n-EMWY8_1_480p.jpg": 0,
+    "KHy_n-EMWY8_2.jpg": 0,
+    "KHy_n-EMWY8_2_480p.jpg": 0,
+    "KHy_n-EMWY8_3.jpg": 0,
+    "KHy_n-EMWY8_3_480p.jpg": 0,
+    "ZxCeWQ3Lcig_1.jpg": 12,
+    "ZxCeWQ3Lcig_1_480p.jpg": 10,
+    "ZxCeWQ3Lcig_2.jpg": 1,
+    "ZxCeWQ3Lcig_2_480p.jpg": 0,
+    "ZxCeWQ3Lcig_3.jpg": 3,
+    "ZxCeWQ3Lcig_3_480p.jpg": 0
+   }
+  },
+  "mobilenet_v2": {
+   "name": "COCO-SSD (mobilenet_v2)",
+   "backend": "webgl",
+   "thr_dev": 0.4,
+   "dev": {
+    "P": 0.886,
+    "R": 0.582,
+    "F1": 0.703,
+    "MAE": 2.3,
+    "TP": 39,
+    "FP": 5,
+    "FN": 28
+   },
+   "test": {
+    "P": 0.622,
+    "R": 0.196,
+    "F1": 0.298,
+    "MAE": 17.09,
+    "TP": 107,
+    "FP": 65,
+    "FN": 438
+   },
+   "all": {
+    "P": 0.676,
+    "R": 0.239,
+    "F1": 0.353,
+    "MAE": 12.61,
+    "TP": 146,
+    "FP": 70,
+    "FN": 466
+   },
+   "ms_mean": 772,
+   "fps": 1.3,
+   "ms_by_seq": {
+    "MOT17-09": 766,
+    "MOT17-04": 767,
+    "MOT17-02": 784,
+    "vtest": 767
+   },
+   "sweep_test": {
+    "0.05": 0.244,
+    "0.1": 0.311,
+    "0.15": 0.339,
+    "0.2": 0.342,
+    "0.25": 0.343,
+    "0.3": 0.332,
+    "0.35": 0.325,
+    "0.4": 0.298,
+    "0.45": 0.266,
+    "0.5": 0.235,
+    "0.55": 0.222,
+    "0.6": 0.193
+   },
+   "times_square": {
+    "KHy_n-EMWY8_1.jpg": 0,
+    "KHy_n-EMWY8_1_480p.jpg": 0,
+    "KHy_n-EMWY8_2.jpg": 0,
+    "KHy_n-EMWY8_2_480p.jpg": 0,
+    "KHy_n-EMWY8_3.jpg": 0,
+    "KHy_n-EMWY8_3_480p.jpg": 0,
+    "ZxCeWQ3Lcig_1.jpg": 17,
+    "ZxCeWQ3Lcig_1_480p.jpg": 14,
+    "ZxCeWQ3Lcig_2.jpg": 2,
+    "ZxCeWQ3Lcig_2_480p.jpg": 3,
+    "ZxCeWQ3Lcig_3.jpg": 3,
+    "ZxCeWQ3Lcig_3_480p.jpg": 2
+   }
+  },
+  "yolo-640": {
+   "name": "YOLOv8n 640",
+   "backend": "wasm-cpu\u00d71",
+   "thr_dev": 0.35,
+   "dev": {
+    "P": 0.924,
+    "R": 0.91,
+    "F1": 0.917,
+    "MAE": 0.7,
+    "TP": 61,
+    "FP": 5,
+    "FN": 6
+   },
+   "test": {
+    "P": 0.874,
+    "R": 0.446,
+    "F1": 0.591,
+    "MAE": 12.83,
+    "TP": 243,
+    "FP": 35,
+    "FN": 302
+   },
+   "all": {
+    "P": 0.884,
+    "R": 0.497,
+    "F1": 0.636,
+    "MAE": 9.15,
+    "TP": 304,
+    "FP": 40,
+    "FN": 308
+   },
+   "ms_mean": 384,
+   "fps": 2.6,
+   "ms_by_seq": {
+    "MOT17-09": 403,
+    "MOT17-04": 375,
+    "MOT17-02": 383,
+    "vtest": 357
+   },
+   "sweep_test": {
+    "0.05": 0.633,
+    "0.1": 0.661,
+    "0.15": 0.652,
+    "0.2": 0.649,
+    "0.25": 0.621,
+    "0.3": 0.605,
+    "0.35": 0.591,
+    "0.4": 0.559,
+    "0.45": 0.536,
+    "0.5": 0.488,
+    "0.55": 0.46,
+    "0.6": 0.421
+   },
+   "times_square": {
+    "KHy_n-EMWY8_1.jpg": 0,
+    "KHy_n-EMWY8_1_480p.jpg": 0,
+    "KHy_n-EMWY8_2.jpg": 0,
+    "KHy_n-EMWY8_2_480p.jpg": 0,
+    "KHy_n-EMWY8_3.jpg": 0,
+    "KHy_n-EMWY8_3_480p.jpg": 0,
+    "ZxCeWQ3Lcig_1.jpg": 7,
+    "ZxCeWQ3Lcig_1_480p.jpg": 7,
+    "ZxCeWQ3Lcig_2.jpg": 0,
+    "ZxCeWQ3Lcig_2_480p.jpg": 0,
+    "ZxCeWQ3Lcig_3.jpg": 0,
+    "ZxCeWQ3Lcig_3_480p.jpg": 0
+   }
+  },
+  "yolo-960": {
+   "name": "YOLOv8n 960",
+   "backend": "wasm-cpu\u00d71",
+   "thr_dev": 0.55,
+   "dev": {
+    "P": 0.969,
+    "R": 0.94,
+    "F1": 0.955,
+    "MAE": 0.4,
+    "TP": 63,
+    "FP": 2,
+    "FN": 4
+   },
+   "test": {
+    "P": 0.905,
+    "R": 0.4,
+    "F1": 0.555,
+    "MAE": 14.17,
+    "TP": 218,
+    "FP": 23,
+    "FN": 327
+   },
+   "all": {
+    "P": 0.918,
+    "R": 0.459,
+    "F1": 0.612,
+    "MAE": 10.0,
+    "TP": 281,
+    "FP": 25,
+    "FN": 331
+   },
+   "ms_mean": 785,
+   "fps": 1.27,
+   "ms_by_seq": {
+    "MOT17-09": 819,
+    "MOT17-04": 798,
+    "MOT17-02": 750,
+    "vtest": 740
+   },
+   "sweep_test": {
+    "0.05": 0.654,
+    "0.1": 0.723,
+    "0.15": 0.727,
+    "0.2": 0.713,
+    "0.25": 0.698,
+    "0.3": 0.679,
+    "0.35": 0.663,
+    "0.4": 0.643,
+    "0.45": 0.625,
+    "0.5": 0.599,
+    "0.55": 0.555,
+    "0.6": 0.522
+   },
+   "times_square": {
+    "KHy_n-EMWY8_1.jpg": 0,
+    "KHy_n-EMWY8_1_480p.jpg": 0,
+    "KHy_n-EMWY8_2.jpg": 1,
+    "KHy_n-EMWY8_2_480p.jpg": 1,
+    "KHy_n-EMWY8_3.jpg": 0,
+    "KHy_n-EMWY8_3_480p.jpg": 0,
+    "ZxCeWQ3Lcig_1.jpg": 9,
+    "ZxCeWQ3Lcig_1_480p.jpg": 6,
+    "ZxCeWQ3Lcig_2.jpg": 0,
+    "ZxCeWQ3Lcig_2_480p.jpg": 0,
+    "ZxCeWQ3Lcig_3.jpg": 0,
+    "ZxCeWQ3Lcig_3_480p.jpg": 0
+   }
+  },
+  "yolo-640-tiled": {
+   "name": "YOLOv8n 640 + sliced tiles",
+   "backend": "wasm-cpu\u00d71",
+   "thr_dev": 0.5,
+   "dev": {
+    "P": 0.5,
+    "R": 0.866,
+    "F1": 0.634,
+    "MAE": 4.9,
+    "TP": 58,
+    "FP": 58,
+    "FN": 9
+   },
+   "test": {
+    "P": 0.832,
+    "R": 0.583,
+    "F1": 0.686,
+    "MAE": 8.3,
+    "TP": 318,
+    "FP": 64,
+    "FN": 227
+   },
+   "all": {
+    "P": 0.755,
+    "R": 0.614,
+    "F1": 0.677,
+    "MAE": 7.27,
+    "TP": 376,
+    "FP": 122,
+    "FN": 236
+   },
+   "ms_mean": 6087,
+   "fps": 0.16,
+   "ms_by_seq": {
+    "MOT17-09": 5755,
+    "MOT17-04": 8117,
+    "MOT17-02": 5708,
+    "vtest": 1693
+   },
+   "sweep_test": {
+    "0.05": 0.495,
+    "0.1": 0.609,
+    "0.15": 0.652,
+    "0.2": 0.672,
+    "0.25": 0.688,
+    "0.3": 0.697,
+    "0.35": 0.696,
+    "0.4": 0.697,
+    "0.45": 0.696,
+    "0.5": 0.686,
+    "0.55": 0.668,
+    "0.6": 0.643
+   },
+   "times_square": {
+    "KHy_n-EMWY8_1.jpg": 4,
+    "KHy_n-EMWY8_1_480p.jpg": 1,
+    "KHy_n-EMWY8_2.jpg": 3,
+    "KHy_n-EMWY8_2_480p.jpg": 2,
+    "KHy_n-EMWY8_3.jpg": 2,
+    "KHy_n-EMWY8_3_480p.jpg": 1,
+    "ZxCeWQ3Lcig_1.jpg": 33,
+    "ZxCeWQ3Lcig_1_480p.jpg": 22,
+    "ZxCeWQ3Lcig_2.jpg": 11,
+    "ZxCeWQ3Lcig_2_480p.jpg": 1,
+    "ZxCeWQ3Lcig_3.jpg": 15,
+    "ZxCeWQ3Lcig_3_480p.jpg": 2
+   }
+  }
+ },
+ "loso": {
+  "lite_mobilenet_v2": {
+   "P": 0.478,
+   "R": 0.243,
+   "F1": 0.323,
+   "MAE": 10.61,
+   "TP": 149,
+   "FP": 163,
+   "FN": 463,
+   "thr_per_seq": {
+    "MOT17-09": 0.15,
+    "MOT17-04": 0.4,
+    "MOT17-02": 0.15,
+    "vtest": 0.15
+   },
+   "deploy_thr": 0.15,
+   "ms": 395,
+   "fps": 2.53,
+   "backend": "webgl",
+   "times_square_at_deploy_thr": {
+    "KHy_n-EMWY8_1.jpg": 8,
+    "KHy_n-EMWY8_1_480p.jpg": 5,
+    "KHy_n-EMWY8_2.jpg": 15,
+    "KHy_n-EMWY8_2_480p.jpg": 11,
+    "KHy_n-EMWY8_3.jpg": 9,
+    "KHy_n-EMWY8_3_480p.jpg": 6,
+    "ZxCeWQ3Lcig_1.jpg": 41,
+    "ZxCeWQ3Lcig_1_480p.jpg": 38,
+    "ZxCeWQ3Lcig_2.jpg": 23,
+    "ZxCeWQ3Lcig_2_480p.jpg": 14,
+    "ZxCeWQ3Lcig_3.jpg": 24,
+    "ZxCeWQ3Lcig_3_480p.jpg": 10
+   },
+   "ms_by_seq": {
+    "MOT17-09": 374,
+    "MOT17-04": 387,
+    "MOT17-02": 434,
+    "vtest": 364
+   }
+  },
+  "mobilenet_v2": {
+   "P": 0.575,
+   "R": 0.243,
+   "F1": 0.342,
+   "MAE": 11.49,
+   "TP": 149,
+   "FP": 110,
+   "FN": 463,
+   "thr_per_seq": {
+    "MOT17-09": 0.25,
+    "MOT17-04": 0.4,
+    "MOT17-02": 0.25,
+    "vtest": 0.25
+   },
+   "deploy_thr": 0.25,
+   "ms": 772,
+   "fps": 1.3,
+   "backend": "webgl",
+   "times_square_at_deploy_thr": {
+    "KHy_n-EMWY8_1.jpg": 4,
+    "KHy_n-EMWY8_1_480p.jpg": 2,
+    "KHy_n-EMWY8_2.jpg": 5,
+    "KHy_n-EMWY8_2_480p.jpg": 2,
+    "KHy_n-EMWY8_3.jpg": 1,
+    "KHy_n-EMWY8_3_480p.jpg": 1,
+    "ZxCeWQ3Lcig_1.jpg": 26,
+    "ZxCeWQ3Lcig_1_480p.jpg": 23,
+    "ZxCeWQ3Lcig_2.jpg": 6,
+    "ZxCeWQ3Lcig_2_480p.jpg": 7,
+    "ZxCeWQ3Lcig_3.jpg": 5,
+    "ZxCeWQ3Lcig_3_480p.jpg": 5
+   },
+   "ms_by_seq": {
+    "MOT17-09": 766,
+    "MOT17-04": 767,
+    "MOT17-02": 784,
+    "vtest": 767
+   }
+  },
+  "yolo-640": {
+   "P": 0.739,
+   "R": 0.603,
+   "F1": 0.664,
+   "MAE": 6.7,
+   "TP": 369,
+   "FP": 130,
+   "FN": 243,
+   "thr_per_seq": {
+    "MOT17-09": 0.1,
+    "MOT17-04": 0.2,
+    "MOT17-02": 0.1,
+    "vtest": 0.1
+   },
+   "deploy_thr": 0.1,
+   "ms": 384,
+   "fps": 2.6,
+   "backend": "wasm-cpu\u00d71",
+   "times_square_at_deploy_thr": {
+    "KHy_n-EMWY8_1.jpg": 2,
+    "KHy_n-EMWY8_1_480p.jpg": 1,
+    "KHy_n-EMWY8_2.jpg": 3,
+    "KHy_n-EMWY8_2_480p.jpg": 4,
+    "KHy_n-EMWY8_3.jpg": 1,
+    "KHy_n-EMWY8_3_480p.jpg": 0,
+    "ZxCeWQ3Lcig_1.jpg": 48,
+    "ZxCeWQ3Lcig_1_480p.jpg": 46,
+    "ZxCeWQ3Lcig_2.jpg": 8,
+    "ZxCeWQ3Lcig_2_480p.jpg": 7,
+    "ZxCeWQ3Lcig_3.jpg": 4,
+    "ZxCeWQ3Lcig_3_480p.jpg": 2
+   },
+   "ms_by_seq": {
+    "MOT17-09": 403,
+    "MOT17-04": 375,
+    "MOT17-02": 383,
+    "vtest": 357
+   }
+  },
+  "yolo-960": {
+   "P": 0.797,
+   "R": 0.701,
+   "F1": 0.746,
+   "MAE": 4.42,
+   "TP": 429,
+   "FP": 109,
+   "FN": 183,
+   "thr_per_seq": {
+    "MOT17-09": 0.15,
+    "MOT17-04": 0.15,
+    "MOT17-02": 0.15,
+    "vtest": 0.15
+   },
+   "deploy_thr": 0.15,
+   "ms": 785,
+   "fps": 1.27,
+   "backend": "wasm-cpu\u00d71",
+   "times_square_at_deploy_thr": {
+    "KHy_n-EMWY8_1.jpg": 6,
+    "KHy_n-EMWY8_1_480p.jpg": 6,
+    "KHy_n-EMWY8_2.jpg": 6,
+    "KHy_n-EMWY8_2_480p.jpg": 3,
+    "KHy_n-EMWY8_3.jpg": 5,
+    "KHy_n-EMWY8_3_480p.jpg": 3,
+    "ZxCeWQ3Lcig_1.jpg": 56,
+    "ZxCeWQ3Lcig_1_480p.jpg": 50,
+    "ZxCeWQ3Lcig_2.jpg": 7,
+    "ZxCeWQ3Lcig_2_480p.jpg": 4,
+    "ZxCeWQ3Lcig_3.jpg": 6,
+    "ZxCeWQ3Lcig_3_480p.jpg": 4
+   },
+   "ms_by_seq": {
+    "MOT17-09": 819,
+    "MOT17-04": 798,
+    "MOT17-02": 750,
+    "vtest": 740
+   }
+  },
+  "yolo-640-tiled": {
+   "P": 0.704,
+   "R": 0.623,
+   "F1": 0.661,
+   "MAE": 8.09,
+   "TP": 381,
+   "FP": 160,
+   "FN": 231,
+   "thr_per_seq": {
+    "MOT17-09": 0.3,
+    "MOT17-04": 0.5,
+    "MOT17-02": 0.45,
+    "vtest": 0.45
+   },
+   "deploy_thr": 0.45,
+   "ms": 6087,
+   "fps": 0.16,
+   "backend": "wasm-cpu\u00d71",
+   "times_square_at_deploy_thr": {
+    "KHy_n-EMWY8_1.jpg": 7,
+    "KHy_n-EMWY8_1_480p.jpg": 1,
+    "KHy_n-EMWY8_2.jpg": 5,
+    "KHy_n-EMWY8_2_480p.jpg": 3,
+    "KHy_n-EMWY8_3.jpg": 2,
+    "KHy_n-EMWY8_3_480p.jpg": 2,
+    "ZxCeWQ3Lcig_1.jpg": 40,
+    "ZxCeWQ3Lcig_1_480p.jpg": 26,
+    "ZxCeWQ3Lcig_2.jpg": 16,
+    "ZxCeWQ3Lcig_2_480p.jpg": 1,
+    "ZxCeWQ3Lcig_3.jpg": 20,
+    "ZxCeWQ3Lcig_3_480p.jpg": 2
+   },
+   "ms_by_seq": {
+    "MOT17-09": 5755,
+    "MOT17-04": 8117,
+    "MOT17-02": 5708,
+    "vtest": 1693
+   }
+  }
+ }
+}

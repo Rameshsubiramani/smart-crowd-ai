@@ -36,6 +36,9 @@ body { @apply bg-navy-950 text-slate-200 antialiased; background-image: radial-g
 .tbl td { @apply border-b border-navy-800 px-3 py-2 align-middle; }
 .tbl tr:hover td { @apply bg-navy-800/40; }
 select.input option { background: #0d1a33; }
+/* Safari/iOS draws native light selects (light text became invisible): use our own dark control + chevron */
+select.input { -webkit-appearance: none; appearance: none; padding-right: 2rem; background-repeat: no-repeat; background-position: right 0.7rem center; background-size: 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2394a3b8' stroke-width='1.8' fill='none'/%3E%3C/svg%3E"); }
 
 .pulse-red { animation: pulsered 1.4s ease-in-out infinite; }
 @keyframes pulsered { 0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,.6); } 50% { box-shadow: 0 0 0 8px rgba(239,68,68,0); } }

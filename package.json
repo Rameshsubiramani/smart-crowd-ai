@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "SMART CROWD AI \u2013 Intelligent multi-area crowd management and density prediction (Intelligent Vision. Safer Crowds.)",
+  "description": "SMART CROWD AI – Intelligent multi-area crowd management and density prediction (Intelligent Vision. Safer Crowds.)",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -21,6 +21,7 @@
     "jspdf-autotable": "^5.0.9",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.84.0",
+    "onnxruntime-web": "^1.23.2",
     "peerjs": "^1.5.5",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

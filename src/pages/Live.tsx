@@ -49,7 +49,7 @@ function TileCard({ t, devices, consent, onConsent, onRefresh }: { t: Tile; devi
   const occ = stats && cam && loc ? (stats.count / cameraCapacityShare(cam, loc)) * 100 : 0
   const den = stats && cam ? stats.count / cam.coverageM2 : 0
   const risk = classify(occ, den, thresholds)
-  return <div className="card" data-testid={`tile-${t.id}`}>
+  return <div className="card min-w-0 scroll-mt-28" data-testid={`tile-${t.id}`}>
     <div className="mb-2 flex flex-wrap items-center gap-2">
       <span className={`h-2.5 w-2.5 rounded-full ${t.running ? 'bg-red-500 blink' : 'bg-slate-500'}`} />
       <span className="font-semibold text-white">{t.id} · {t.kind === 'sample' ? 'Sample feed' : t.kind === 'backend' ? 'IP / RTSP CCTV' : t.kind === 'phone' ? 'Phone camera' : t.kind === 'link' ? 'Video / Live link' : 'Live camera'}</span>
