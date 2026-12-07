@@ -6,7 +6,7 @@ import type { Camera, CameraKind } from '../lib/types'
 import { backendFetch } from '../lib/backend'
 import { fmtTime } from '../lib/util'
 
-const kinds: [CameraKind, string][] = [['webcam', 'Laptop webcam'], ['usb', 'Desktop USB webcam'], ['mobile-front', 'Mobile front camera'], ['mobile-rear', 'Mobile rear camera'], ['ip', 'IP CCTV (HTTP/MJPEG)'], ['rtsp', 'RTSP network camera']]
+const kinds: [CameraKind, string][] = [['webcam', 'Laptop webcam'], ['usb', 'Desktop USB webcam'], ['mobile-front', 'Mobile front camera'], ['mobile-rear', 'Mobile rear camera'], ['ip', 'IP CCTV (HTTP/MJPEG)'], ['rtsp', 'RTSP network camera'], ['link', 'Video / Live link (YouTube, HLS, MP4, MJPEG)']]
 const isNet = (k: CameraKind) => k === 'ip' || k === 'rtsp'
 /** Remove any user:password@ part so credentials never persist in the browser. */
 export function stripCredentials(url: string) { try { const u = new URL(url); const had = !!(u.username || u.password); u.username = ''; u.password = ''; return { url: u.toString(), had } } catch { return { url, had: /\/\/[^/]*@/.test(url) } } }
@@ -18,10 +18,10 @@ export default function Cameras() {
   const save = () => {
     if (!edit) return
     let streamUrl = edit.streamUrl
-    if (isNet(edit.kind)) { const r = stripCredentials(streamUrl || ''); streamUrl = r.url; if (r.had) setMsg('Credentials were removed from the URL. Enter them only in “Register on backend” – they are encrypted server-side and never stored in the browser.') }
+    if (isNet(edit.kind) || edit.kind === 'link') { const r = stripCredentials(streamUrl || ''); streamUrl = r.url; if (r.had) setMsg('Credentials were removed from the URL. Enter them only in “Register on backend” – they are encrypted server-side and never stored in the browser.') }
     const isNew = !edit.id
     const id = edit.id || `CAM-${String(Math.max(0, ...s.cameras.map((c) => parseInt(c.id.replace(/\D/g, '')) || 0)) + 1).padStart(3, '0')}`
-    const cam: Camera = { ...edit, id, streamUrl: isNet(edit.kind) ? streamUrl : undefined, status: isNet(edit.kind) ? 'requires-backend' : 'idle' }
+    const cam: Camera = { ...edit, id, streamUrl: isNet(edit.kind) || edit.kind === 'link' ? streamUrl : undefined, status: isNet(edit.kind) ? 'requires-backend' : 'idle' }
     setState((st) => ({ cameras: isNew ? [...st.cameras, cam] : st.cameras.map((c) => (c.id === id ? cam : c)) }))
     log(actor(), isNew ? 'camera-register' : 'camera-update', `${id} ${cam.kind} @ ${cam.locationId}`); setEdit(null)
   }
@@ -53,6 +53,8 @@ export default function Cameras() {
         <Field label="Calibrated coverage (m²)"><input className="input" type="number" value={edit.coverageM2} onChange={(e) => setEdit({ ...edit, coverageM2: Math.max(1, +e.target.value) })} /></Field>
         {isNet(edit.kind) && <div className="sm:col-span-2"><Field label="Stream URL (no credentials)"><input className="input font-mono" data-testid="cam-url" placeholder="rtsp://192.168.1.10:554/stream1" value={edit.streamUrl || ''} onChange={(e) => setEdit({ ...edit, streamUrl: e.target.value })} /></Field>
           <p className="mt-1 text-xs text-amber-300">Do not put user:password in the URL – it will be stripped. Use “Register on backend”.</p></div>}
+        {edit.kind === 'link' && <div className="sm:col-span-2"><Field label="Video / live link"><input className="input font-mono" data-testid="cam-link" placeholder="https://www.youtube.com/watch?v=…  ·  https://…/stream.m3u8  ·  https://…/video.mp4" value={edit.streamUrl || ''} onChange={(e) => setEdit({ ...edit, streamUrl: e.target.value })} /></Field>
+          <p className="mt-1 text-xs text-slate-400">Played and analysed on Live Monitoring → “Add Video / Live link”. YouTube links are resolved to a low-resolution stream by this site’s server so the AI can read the frames.</p></div>}
       </div>
       <div className="mt-4 flex justify-end gap-2"><button className="btn-ghost" onClick={() => setEdit(null)}>Cancel</button><button className="btn-primary" data-testid="cam-save" disabled={!edit.name.trim()} onClick={save}>Save</button></div>
     </Modal>}

@@ -9,7 +9,7 @@ export function RiskBadge({ risk, pulse }: { risk: Risk; pulse?: boolean }) {
 export function SimBadge({ className = '' }: { className?: string }) {
   return <span data-testid="sim-badge" title="Demo mode – simulated values, not camera measurements or AI inference" className={`chip border border-fuchsia-400/50 bg-fuchsia-500/15 text-fuchsia-300 ${className}`}>SIMULATED</span>
 }
-const srcLabel: Record<Source, string> = { live: 'LIVE AI', video: 'VIDEO AI', backend: 'BACKEND YOLO', upload: 'IMPORTED', simulated: 'SIMULATED' }
+const srcLabel: Record<Source, string> = { live: 'LIVE AI', video: 'VIDEO AI', backend: 'BACKEND YOLO', upload: 'IMPORTED', simulated: 'SIMULATED', stream: 'STREAM AI' }
 export function SourceBadge({ source }: { source: Source | null }) {
   if (!source) return <span className="chip border border-slate-600 text-slate-400">NO DATA</span>
   if (source === 'simulated') return <SimBadge />

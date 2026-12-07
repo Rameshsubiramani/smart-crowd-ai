@@ -6,8 +6,8 @@ import type { Source } from '../lib/types'
 export interface FrameStats { count: number; fps: number; regions: number[]; tracks: Track[]; inferMs: number; frames: number; t: number; uniqueIds: number }
 
 /** Video + canvas overlay that runs real COCO-SSD person detection, tracking, region counting and heatmap. */
-export function DetectorView({ stream, src, running, cameraId, source, onStats, onEnded, loop = false, testid, controls = false }: {
-  stream?: MediaStream | null; src?: string; running: boolean; cameraId?: string; source: Source; onStats?: (s: FrameStats) => void; onEnded?: () => void; loop?: boolean; testid?: string; controls?: boolean
+export function DetectorView({ stream, src, hlsSrc, running, cameraId, source, onStats, onEnded, onMediaError, onDetectError, loop = false, testid, controls = false }: {
+  stream?: MediaStream | null; src?: string; hlsSrc?: string; onMediaError?: (msg: string) => void; onDetectError?: (msg: string) => void; running: boolean; cameraId?: string; source: Source; onStats?: (s: FrameStats) => void; onEnded?: () => void; loop?: boolean; testid?: string; controls?: boolean
 }) {
   const videoRef = useRef<HTMLVideoElement>(null); const canvasRef = useRef<HTMLCanvasElement>(null)
   const settings = useStore((s) => s.settings)
@@ -15,11 +15,32 @@ export function DetectorView({ stream, src, running, cameraId, source, onStats, 
   const [err, setErr] = useState(''); const [stats, setStats] = useState<FrameStats | null>(null)
   const runRef = useRef(running); runRef.current = running
   const cbRef = useRef(onStats); cbRef.current = onStats
+  const mErrRef = useRef(onMediaError); mErrRef.current = onMediaError; const dErrRef = useRef(onDetectError); dErrRef.current = onDetectError
 
   useEffect(() => { loadDetector(settings.modelBase).then(() => setStatus('ready')).catch((e) => { setStatus('error'); setErr(String(e?.message || e)) }) }, [settings.modelBase])
   const [vidErr, setVidErr] = useState('')
   useEffect(() => { setVidErr('') }, [src])
-  useEffect(() => { const v = videoRef.current; if (v && src && running && v.paused && !v.ended) v.play().catch(() => {}) }, [running, src])
+  useEffect(() => { const v = videoRef.current; if (v && (src || hlsSrc) && running && v.paused && !v.ended) v.play().catch(() => {}) }, [running, src, hlsSrc])
+  // HLS (.m3u8) playback via hls.js (Chrome/Edge/Firefox/Android) or native HLS (Safari / iPhone).
+  useEffect(() => {
+    const v = videoRef.current; if (!v || !hlsSrc) return
+    let hls: { destroy: () => void } | null = null; let dead = false
+    ;(async () => {
+      const Hls = (await import('hls.js')).default
+      if (dead) return
+      if (Hls.isSupported()) {
+        const h = new Hls({ capLevelToPlayerSize: true, maxMaxBufferLength: 20, liveSyncDurationCount: 3, maxBufferLength: 12, backBufferLength: 6, enableWorker: true, fragLoadingMaxRetry: 4, manifestLoadingMaxRetry: 2 })
+        hls = h
+        h.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) { mErrRef.current?.(`HLS ${d.type}: ${d.details}${d.response?.code ? ' (HTTP ' + d.response.code + ')' : ''}`); h.destroy(); hls = null } })
+        h.on(Hls.Events.MANIFEST_PARSED, (_e, d) => { // keep bandwidth low: the detector works on ≤480p frames anyway
+          let cap = -1; d.levels.forEach((l, i) => { if (l.height && l.height <= 480) cap = i }); if (cap >= 0) h.autoLevelCapping = cap
+          if (runRef.current) v.play().catch(() => {}) })
+        h.loadSource(hlsSrc); h.attachMedia(v)
+      } else if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = hlsSrc; v.play().catch(() => {}) }
+      else mErrRef.current?.('This browser cannot play HLS streams.')
+    })().catch((e) => mErrRef.current?.('HLS player failed to load: ' + String(e?.message || e)))
+    return () => { dead = true; hls?.destroy(); if (v.src && !src) { v.removeAttribute('src'); v.load() } }
+  }, [hlsSrc])
   useEffect(() => { const v = videoRef.current!; if (stream) { v.srcObject = stream; v.play().catch(() => {}) } else if (!src) v.srcObject = null }, [stream, src])
 
   useEffect(() => {
@@ -42,7 +63,7 @@ export function DetectorView({ stream, src, running, cameraId, source, onStats, 
           const s: FrameStats = { count: dets.length, fps, regions, tracks, inferMs: t1 - t0, frames, t: v.currentTime, uniqueIds: tracker.nextId - 1 }
           setStats(s); cbRef.current?.(s)
           if (cameraId && t1 - lastSample >= st.sampleEveryMs) { lastSample = t1; addMeasurement({ cameraId, count: dets.length, source, regions, grid: [st.gridRows, st.gridCols], fps }) }
-        } catch (e) { setErr(String((e as Error)?.message || e)) }
+        } catch (e) { const m = String((e as Error)?.message || e); setErr(m); dErrRef.current?.(m) }
       } else if (!runRef.current && c) { c.getContext('2d')?.clearRect(0, 0, c.width, c.height); last = performance.now() }
       setTimeout(tick, st.detectIntervalMs)
     }
@@ -50,7 +71,7 @@ export function DetectorView({ stream, src, running, cameraId, source, onStats, 
   }, [status, cameraId, source])
 
   return <div className="relative overflow-hidden rounded-xl bg-black" data-testid={testid}>
-    <video ref={videoRef} src={src} muted playsInline loop={loop} controls={controls} autoPlay={!!stream} crossOrigin="anonymous" onEnded={onEnded} onError={() => { if (src) setVidErr('Video could not be loaded – the URL is unreachable from this device, not a browser-playable format, or the server sends no CORS header.') }} className="block aspect-video w-full object-contain" data-testid={testid ? testid + '-video' : undefined} />
+    <video ref={videoRef} src={src} muted playsInline loop={loop} controls={controls} autoPlay={!!stream} crossOrigin="anonymous" onEnded={onEnded} onError={() => { if (src) { const m = 'Video could not be loaded – the URL is unreachable from this device, not a browser-playable format, or the server sends no CORS header.'; if (mErrRef.current) mErrRef.current(m); else setVidErr(m) } }} className="block aspect-video w-full object-contain" data-testid={testid ? testid + '-video' : undefined} />
     <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full object-contain" style={controls ? { height: 'calc(100% - 40px)' } : undefined} />
     <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap gap-1.5 font-mono text-[11px]">
       {status === 'loading-model' && <span className="rounded bg-black/70 px-2 py-0.5 text-sky-300">Loading AI model…</span>}

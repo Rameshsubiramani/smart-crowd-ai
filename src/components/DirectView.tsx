@@ -15,7 +15,7 @@ export function directBlocker(url?: string) {
 }
 
 /** Opens an HTTP(S) IP-camera stream directly in the browser (MJPEG / snapshot / MP4-WebM) and runs the in-browser detector when CORS allows. */
-export function DirectView({ url, running, cameraId, onStats, testid }: { url: string; running: boolean; cameraId: string; onStats?: (s: FrameStats) => void; testid?: string }) {
+export function DirectView({ url, running, cameraId, onStats, testid, source = 'live' }: { url: string; running: boolean; cameraId: string; onStats?: (s: FrameStats) => void; testid?: string; source?: 'live' | 'stream' }) {
   const img = useRef<HTMLImageElement>(null); const cv = useRef<HTMLCanvasElement>(null)
   const [cors, setCors] = useState(true); const [err, setErr] = useState(''); const [count, setCount] = useState<number | null>(null); const [tick, setTick] = useState(0)
   const runRef = useRef(running); runRef.current = running
@@ -37,7 +37,7 @@ export function DirectView({ url, running, cameraId, onStats, testid }: { url: s
           c.width = W; c.height = H; const ctx = c.getContext('2d')!; ctx.clearRect(0, 0, W, H); ctx.lineWidth = Math.max(2, W / 320); ctx.font = `bold ${Math.max(11, H / 34)}px monospace`
           for (const t of tracks) { ctx.strokeStyle = `hsl(${(t.id * 67) % 360} 90% 60%)`; ctx.strokeRect(t.x, t.y, t.w, t.h); ctx.fillStyle = ctx.strokeStyle; ctx.fillText(`ID ${t.id}`, t.x + 2, Math.max(12, t.y - 4)) }
           setCount(dets.length); onStats?.({ count: dets.length, fps, regions, tracks, inferMs: t1 - t0, frames, t: t1 / 1000, uniqueIds: tracker.nextId - 1 })
-          if (t1 - last >= st.sampleEveryMs) { last = t1; addMeasurement({ cameraId, count: dets.length, source: 'live', regions, grid: [st.gridRows, st.gridCols], fps }) }
+          if (t1 - last >= st.sampleEveryMs) { last = t1; addMeasurement({ cameraId, count: dets.length, source, regions, grid: [st.gridRows, st.gridCols], fps }) }
         } catch (e) { const m = String((e as Error)?.message || e); if (/tainted|cross-origin|SecurityError/i.test(m)) setCors(false); else setErr(m) }
       }
       setTimeout(loop, Math.max(250, st.detectIntervalMs * 3))

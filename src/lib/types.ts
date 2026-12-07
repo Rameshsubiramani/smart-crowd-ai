@@ -1,7 +1,7 @@
 export type Role = 'admin' | 'officer' | 'viewer'
 export type Risk = 'GREEN' | 'YELLOW' | 'ORANGE' | 'RED'
 /** Where a measurement came from. 'simulated' is demo-mode data and is never mixed with the others. */
-export type Source = 'live' | 'video' | 'backend' | 'upload' | 'simulated'
+export type Source = 'live' | 'video' | 'backend' | 'upload' | 'simulated' | 'stream'
 
 export interface User {
   id: string; username: string; name: string; role: Role; email: string
@@ -11,7 +11,7 @@ export interface Location {
   id: string; name: string; category: string; address: string; lat: number; lng: number
   capacity: number; areaM2: number; notes?: string; createdAt: number
 }
-export type CameraKind = 'webcam' | 'mobile-front' | 'mobile-rear' | 'usb' | 'ip' | 'rtsp'
+export type CameraKind = 'webcam' | 'mobile-front' | 'mobile-rear' | 'usb' | 'ip' | 'rtsp' | 'link'
 export interface Camera {
   id: string; locationId: string; name: string; kind: CameraKind
   /** Calibrated ground area visible in this view (m²), used for density. */

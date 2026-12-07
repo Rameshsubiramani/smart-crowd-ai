@@ -33,6 +33,11 @@ Login · Command Center dashboard · Multi-Location Management · Camera Managem
 - **Mobile camera on the phone itself** – open the site on the phone, Live Monitoring → device “Mobile rear camera” (`facingMode: environment`, `playsinline` + `muted` video for iPhone Safari).
 - **Phone as a camera for the computer dashboard** – Live Monitoring → *Add Phone Camera (QR)*, scan the QR code on the phone, tap *Start camera*. Video goes peer-to-peer (WebRTC, PeerJS public signalling broker + Google STUN) and is analysed on the computer. Most reliable with both devices on the same Wi-Fi or the phone's hotspot; no TURN relay is configured, so some carrier/CGNAT networks can block it (the UI reports this instead of showing a black tile).
 - **HTTPS IP cameras** (MJPEG, JPEG snapshot, MP4/WebM) – *Open directly in browser* on an IP tile. AI counting runs when the camera sends CORS headers; otherwise it is view-only.
+- **Video / Live link (any web or social-media link)** – Live Monitoring → *Add Video / Live link* (or Cameras → kind “Video / Live link”), paste a link, press *Play & analyze*. The tile plays the video and runs the same person detection, counting, density/heatmap, LSTM/GRU prediction, alerts and diversion as other cameras (measurements are labelled **STREAM AI**).
+  - Resolved on the server (`api/resolve.js`, `api/_platforms.js`): YouTube watch/live/shorts links (innertube player API → low-res HLS/MP4), Twitch live channels / VODs / clips (public playback token → HLS), Vimeo (player config → HLS/MP4), Dailymotion, SkylineWebcams, direct `.m3u8` / `.mp4` / `.webm`, MJPEG/JPEG, and **any generic web page** (webcam pages such as EarthCam, news live pages…) whose HTML contains an `og:video`, `<video>/<source>`, JSON or inline `.m3u8`/`.mp4` URL or an embedded YouTube/Twitch/Vimeo/Dailymotion player.
+  - Media is played through `api/proxy.js` – a signed (HMAC, `SCA_PROXY_SECRET`), CORS-enabled proxy that rewrites HLS playlists – so the canvas stays readable for the detector. Links are capped to ≤480p to save bandwidth.
+  - **Fallback for everything else** (login-walled Facebook / Instagram / X / TikTok, YouTube’s cloud-IP bot check, DRM, script-only players): the tile shows the official embed where one exists (or offers *Open link in a new window*) plus **Analyze this tab** / **Analyze that window** – screen capture (`getDisplayMedia`, cropped to the player with Region Capture where supported) feeds the detector, so any link that can be shown on screen can be analysed. Desktop Chrome/Edge/Firefox only; mobile browsers do not support screen capture.
+  - The status chip always says what is happening: RESOLVING → LOADING → PLAYING & ANALYZING, or VIEW ONLY / ERROR with the reason – never a silent black tile. “Analyzing” is shown only while detection results are actually arriving.
 - **RTSP and plain-HTTP LAN cameras** – browsers cannot open RTSP, and an HTTPS page cannot load `http://` LAN URLs (mixed content). These need the FastAPI backend (`backend/`), which also keeps camera credentials (Fernet-encrypted) – the browser never stores them.
 
 ## Tech stack
@@ -48,6 +53,8 @@ npm run build && npm run preview
 Camera access needs `https://` or `localhost`.
 
 ## Tests
+`node tests/e2e-link.mjs [url]` – Video / Live link tests with real public links (YouTube, Twitch, EarthCam, SkylineWebcams, Vimeo, Dailymotion, login-walled Facebook/Instagram, public HLS). Without a URL it starts `tests/serve-with-api.mjs` (dist + api functions). Network-dependent parts are skipped and reported if a platform blocks the test machine.
+
 `node tests/e2e-fixes.mjs [url]` – regression tests for phone pairing, direct IP view, browser-only fallbacks, auto demo history, map focus (screenshots in `/workspace/smart-crowd-release/screens-fix`).
 
 ```bash
@@ -60,7 +67,7 @@ cd backend && pytest -q
 The fake camera feed for the e2e test is generated from OpenCV's `vtest.avi` (see `tests/fixtures/README.md`).
 
 ## Deploy
-Frontend: Vercel (static Vite build, `vercel.json` sets security headers and camera permission policy). Backend: Docker / VM / edge device (see backend README).
+Frontend: Vercel (static Vite build + the `api/` serverless functions for link resolving/proxying; `vercel.json` sets security headers, camera/display-capture permission policy and function duration). Set `SCA_PROXY_SECRET` (random string) in the Vercel project – without it the proxy only serves YouTube media hosts. Backend: Docker / VM / edge device (see backend README).
 
 ## Privacy & safety
 No facial recognition · frames are processed on-device in the browser · uploaded videos never leave the device · only aggregate counts are stored · explicit camera consent + always-visible camera indicator · configurable retention · access logging · diversion uses only administrator-verified routes and never directs people automatically.

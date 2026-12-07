@@ -9,11 +9,13 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test:e2e": "node tests/e2e.mjs",
-    "test:fixes": "node tests/e2e-fixes.mjs"
+    "test:fixes": "node tests/e2e-fixes.mjs",
+    "test:link": "node tests/e2e-link.mjs"
   },
   "dependencies": {
     "@tensorflow-models/coco-ssd": "^2.2.3",
     "@tensorflow/tfjs": "^4.22.0",
+    "hls.js": "^1.7.4",
     "idb-keyval": "^6.3.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",

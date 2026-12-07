@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Camera, Cctv, Copy, Globe, Play, Plus, RefreshCw, Smartphone, Square, SwitchCamera, Trash2, Film } from 'lucide-react'
+import { Camera, Cctv, Copy, Globe, Link2, Play, Plus, RefreshCw, Smartphone, Square, SwitchCamera, Trash2, Film } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { DirectView, directBlocker } from '../components/DirectView'
+import { LinkView, linkPlatform } from '../components/LinkView'
 import { phoneUrl } from '../lib/phone'
 import { DetectorView, type FrameStats } from '../components/DetectorView'
 import { Notice, PageHeader, RiskBadge } from '../components/ui'
-import { addTile, listVideoDevices, newPhoneCode, removeTile, setDirect, setFacing, setTileCamera, setTileDevice, startTile, stopAll, stopTile, switchTile, useTiles, type Tile } from '../lib/live'
+import { addTile, listVideoDevices, newPhoneCode, removeTile, setDirect, setTileLink, setFacing, setTileCamera, setTileDevice, startTile, stopAll, stopTile, switchTile, useTiles, type Tile } from '../lib/live'
 import { cameraCapacityShare, useStore, visibleLocations } from '../lib/store'
 import { classify } from '../lib/risk'
 import { mjpegUrl } from '../lib/backend'
@@ -23,6 +24,7 @@ export default function LiveWall() {
     <PageHeader title="Live Camera Monitoring" subtitle="Real-time person detection on your cameras with the in-browser COCO-SSD model (TensorFlow.js). IP/RTSP CCTV is processed by the Python backend.">
       <button className="btn-primary" data-testid="add-camera" onClick={() => addTile('webcam')}><Plus size={15} />Add Camera</button>
       <button className="btn-primary" data-testid="add-phone" onClick={() => addTile('phone')}><Smartphone size={15} />Add Phone Camera (QR)</button>
+      <button className="btn-primary" data-testid="add-link" onClick={() => addTile('link')}><Link2 size={15} />Add Video / Live link</button>
       <button className="btn-ghost" data-testid="add-sample" onClick={() => addTile('sample')}><Film size={15} />Add Sample Feed</button>
       <button className="btn-ghost" data-testid="add-cctv" onClick={() => addTile('backend')}><Cctv size={15} />Add IP/RTSP</button>
       <button className="btn-danger" disabled={!running} onClick={stopAll} data-testid="stop-all"><Square size={15} />Stop All</button>
@@ -50,7 +52,7 @@ function TileCard({ t, devices, consent, onConsent, onRefresh }: { t: Tile; devi
   return <div className="card" data-testid={`tile-${t.id}`}>
     <div className="mb-2 flex flex-wrap items-center gap-2">
       <span className={`h-2.5 w-2.5 rounded-full ${t.running ? 'bg-red-500 blink' : 'bg-slate-500'}`} />
-      <span className="font-semibold text-white">{t.id} · {t.kind === 'sample' ? 'Sample feed' : t.kind === 'backend' ? 'IP / RTSP CCTV' : t.kind === 'phone' ? 'Phone camera' : 'Live camera'}</span>
+      <span className="font-semibold text-white">{t.id} · {t.kind === 'sample' ? 'Sample feed' : t.kind === 'backend' ? 'IP / RTSP CCTV' : t.kind === 'phone' ? 'Phone camera' : t.kind === 'link' ? 'Video / Live link' : 'Live camera'}</span>
       <span className={`chip border ${t.running ? 'border-emerald-500/50 text-emerald-300' : t.error ? 'border-red-500/50 text-red-300' : 'border-slate-600 text-slate-400'}`} data-testid={`tile-status-${t.id}`}>{t.running ? 'CONNECTED' : t.error ? 'ERROR' : 'STOPPED'}</span>
       {t.kind === 'sample' && <span className="chip border border-sky-500/50 text-sky-300">RECORDED SAMPLE · REAL AI</span>}
       {t.running && stats && <RiskBadge risk={risk} pulse />}
@@ -65,7 +67,9 @@ function TileCard({ t, devices, consent, onConsent, onRefresh }: { t: Tile; devi
         <option value="facing:user">Mobile front camera</option><option value="facing:environment">Mobile rear camera</option>
         {devices.filter((d) => d.deviceId).map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${i + 1}`}</option>)}</select>}
     </div>
-    {t.kind === 'backend' ? (
+    {t.kind === 'link' && <LinkInput t={t} />}
+    {t.kind === 'link' ? <LinkView testid={`link-${t.id}`} url={t.linkUrl || ''} running={t.running} cameraId={t.cameraId} onStats={setStats} />
+    : t.kind === 'backend' ? (
       backend.status === 'connected' && cam?.backendStreamId && t.running && !t.direct
         ? <div className="relative overflow-hidden rounded-xl bg-black"><img data-testid={`mjpeg-${t.id}`} src={mjpegUrl(cam.backendStreamId)} className="aspect-video w-full object-contain" alt="Backend annotated stream" /></div>
         : t.direct && cam?.streamUrl ? <DirectView testid={`direct-${t.id}`} url={cam.streamUrl} running={t.running} cameraId={cam.id} onStats={setStats} />
@@ -83,7 +87,9 @@ function TileCard({ t, devices, consent, onConsent, onRefresh }: { t: Tile; devi
       : <DetectorView testid={`det-${t.id}`} stream={t.kind === 'webcam' ? t.stream : undefined} src={t.kind === 'sample' ? './samples/pedestrians-opencv-vtest.webm' : undefined} loop running={t.running} cameraId={t.cameraId} source={t.kind === 'sample' ? 'video' : 'live'} onStats={setStats} />}
     {t.error && <div className="mt-2 text-sm text-red-400" data-testid={`tile-error-${t.id}`}>{t.error}</div>}
     <div className="mt-3 flex flex-wrap gap-2">
-      {t.kind === 'phone' ? (t.running ? <button className="btn-danger" data-testid={`stop-${t.id}`} onClick={() => stopTile(t.id)}><Square size={14} />Disconnect phone</button>
+      {t.kind === 'link' ? (t.running ? <button className="btn-danger" data-testid={`stop-${t.id}`} onClick={() => stopTile(t.id)}><Square size={14} />Stop</button>
+          : <button className="btn-success" data-testid={`start-${t.id}`} disabled={!t.linkUrl?.trim()} onClick={() => startTile(t.id)}><Play size={14} />Play &amp; analyze</button>)
+        : t.kind === 'phone' ? (t.running ? <button className="btn-danger" data-testid={`stop-${t.id}`} onClick={() => stopTile(t.id)}><Square size={14} />Disconnect phone</button>
           : <button className="btn-ghost" data-testid={`newcode-${t.id}`} onClick={() => newPhoneCode(t.id)}><RefreshCw size={14} />New pairing code</button>)
         : t.kind === 'backend' && backend.status !== 'connected' ? (t.running ? <button className="btn-danger" data-testid={`stop-${t.id}`} onClick={() => stopTile(t.id)}><Square size={14} />Stop</button>
           : <button className="btn-success" disabled={!!directBlocker(cam?.streamUrl)} data-testid={`direct-${t.id}-start`} onClick={() => setDirect(t.id, true)} title={directBlocker(cam?.streamUrl)}><Globe size={14} />Open directly in browser</button>)
@@ -113,4 +119,22 @@ function PhonePair({ t }: { t: Tile }) {
         <button className="btn-ghost btn-xs" title="Copy link" onClick={() => { navigator.clipboard?.writeText(url).then(() => setCopied(true)).catch(() => {}) }}><Copy size={12} />{copied ? 'Copied' : 'Copy'}</button></div>
       <div className="text-xs text-sky-300" data-testid={`phone-status-${t.id}`}>{t.phoneStatus}</div>
     </div></div>
+}
+
+const EXAMPLES: [string, string][] = [
+  ['Shibuya Crossing (YouTube live)', 'https://www.youtube.com/watch?v=dfVK7ld38Ys'],
+  ['Jackson Hole Town Square (YouTube live)', 'https://www.youtube.com/watch?v=1EiC9bvVGnk'],
+  ['Abbey Road crossing (YouTube live)', 'https://www.youtube.com/watch?v=zMCea32gpmg'],
+  ['Times Square (EarthCam page)', 'https://www.earthcam.com/usa/newyork/timessquare/'],
+  ['Piazza San Marco (SkylineWebcams)', 'https://www.skylinewebcams.com/en/webcam/italia/veneto/venezia/piazza-san-marco.html'],
+  ['Pedestrian clip (MP4/WebM sample)', 'SAMPLE'],
+]
+function LinkInput({ t }: { t: Tile }) {
+  const [v, setV] = useState(t.linkUrl || ''); useEffect(() => setV(t.linkUrl || ''), [t.linkUrl])
+  const k = v.trim() ? linkPlatform(v.trim()) : null
+  return <div className="mb-3 space-y-1.5">
+    <div className="flex gap-2"><input className="input font-mono !text-xs" data-testid={`link-url-${t.id}`} disabled={t.running} placeholder="Paste any video link: YouTube, Twitch, Vimeo, webcam/news page, Facebook/Instagram/X, .m3u8, .mp4, MJPEG…" value={v} onChange={(e) => { setV(e.target.value); setTileLink(t.id, e.target.value) }} aria-label="Video or live link" /></div>
+    <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-500">{k && <span className="chip border border-sky-500/40 text-sky-300" data-testid={`link-kind-${t.id}`}>{k.toUpperCase()}</span>}
+      {!t.running && <>Examples (live streams can go offline):{EXAMPLES.map(([l, u]) => <button key={l} className="btn-ghost btn-xs !px-1.5 !py-0.5" onClick={() => { const url = u === 'SAMPLE' ? new URL('./samples/pedestrians-opencv-vtest.webm', location.href).toString() : u; setV(url); setTileLink(t.id, url) }}>{l}</button>)}</>}</div>
+  </div>
 }
