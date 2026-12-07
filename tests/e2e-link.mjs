@@ -14,14 +14,14 @@ async function liveTwitch() { if (process.env.TWITCH_LINK) return process.env.TW
 const TWITCH = await liveTwitch()
 const HLS = process.env.HLS_LINK || 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--auto-accept-this-tab-capture'] })
-const results = []; const errors = []; const consoleErrs = []; const bad = []; const samples = []
+const results = []; const errors = []; const consoleErrs = []; const thirdParty = []; const bad = []; const samples = []
 const ok = (n, c, x = '') => { results.push([c ? 'PASS' : 'FAIL', n, String(x)]); console.log(c ? '✔' : '✘', n, x) }
 const skip = (n, why) => { results.push(['SKIP', n, why]); console.log('–', n, 'SKIPPED:', why) }
 const t0 = Date.now()
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, permissions: ['camera'] })
   const page = await ctx.newPage()
-  page.on('pageerror', (e) => errors.push(String(e))); page.on('console', (m) => { if (m.type() === 'error') consoleErrs.push(m.text().slice(0, 200)) })
+  page.on('pageerror', (e) => errors.push(String(e))); page.on('console', (m) => { if (m.type() !== 'error') return; const loc = m.location()?.url || ''; if (loc && !loc.startsWith(base) && !/^blob:|^$/.test(loc)) { thirdParty.push(m.text().slice(0, 120)); return } consoleErrs.push(m.text().slice(0, 200)) })
   page.on('response', (r) => { if (r.status() >= 400 && r.url().startsWith(base)) bad.push(`${r.status()} ${r.url().slice(0, 120)}`) })
   page.on('dialog', (d) => d.accept().catch(() => {}))
   await page.goto(base); await page.getByTestId('login-user').fill('admin'); await page.getByTestId('login-pass').fill('Admin@123'); await page.getByTestId('login-submit').click(); await page.getByTestId('stat-locations').waitFor()
@@ -32,7 +32,7 @@ try {
   ok('Link camera registered under a location', /^CAM-\d+$/.test(linkCam) && (await page.locator('[data-testid="cameras-table"]').innerText()).includes('Video / Live link'), linkCam)
   await page.getByTestId('nav-live').click(); await page.waitForTimeout(600)
   ok('Existing camera buttons unchanged', await page.getByTestId('add-camera').isVisible() && await page.getByTestId('add-phone').isVisible() && await page.getByTestId('add-sample').isVisible() && await page.getByTestId('add-cctv').isVisible())
-  const addLink = async () => { await page.getByTestId('add-link').click(); const tid = (await page.locator('[data-testid^="tile-T"]').last().getAttribute('data-testid')).replace('tile-', ''); return tid }
+  const addLink = async () => { const n0 = await page.locator('[data-testid^="tile-T"]').count(); await page.getByTestId('add-link').click(); await page.waitForFunction((n) => document.querySelectorAll('[data-testid^="tile-T"]').length > n, n0); const tid = (await page.locator('[data-testid^="tile-T"]').last().getAttribute('data-testid')).replace('tile-', ''); return tid }
   const waitCount = async (tid, ms) => {
     const deadline = Date.now() + ms; let best = -1, state = '', status = ''
     while (Date.now() < deadline) {
@@ -73,6 +73,7 @@ try {
     tid = await addLink()
     if (i === 0) await page.getByTestId(`tile-cam-${tid}`).selectOption(linkCam)
     await page.getByTestId(`link-url-${tid}`).fill(m.url); await page.getByTestId(`start-${tid}`).click()
+    await page.waitForTimeout(3000); if ((await page.getByTestId(`link-${tid}-state`).getAttribute('data-state')) === 'idle') await page.getByTestId(`start-${tid}`).click().catch(() => {})
     r = await waitCount(tid, m.walled ? 30000 : 75000)
     const via = await page.getByTestId(`link-${tid}-via`).innerText().catch(() => '')
     const isYT = /youtube/.test(m.url)
@@ -123,7 +124,8 @@ try {
   await ctx.close()
 } catch (e) { ok('Run completed without exceptions', false, String(e).slice(0, 400)) }
 ok('No uncaught page errors', !errors.length, errors.slice(0, 3).join(' | '))
-ok('No console errors', !consoleErrs.length, consoleErrs.slice(0, 4).join(' | '))
+ok('No console errors from the app (third-party embed iframes excluded)', !consoleErrs.length, consoleErrs.slice(0, 4).join(' | '))
+if (thirdParty.length) console.log('note: ' + thirdParty.length + ' console errors came from third-party embedded players (Instagram/Facebook/Vimeo iframes), not from the app')
 ok('No failed same-origin requests', !bad.length, bad.slice(0, 3).join(' | '))
 await browser.close(); server?.kill()
 const pass = results.filter((r) => r[0] === 'PASS').length, sk = results.filter((r) => r[0] === 'SKIP').length

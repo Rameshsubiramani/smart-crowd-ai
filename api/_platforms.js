@@ -69,10 +69,12 @@ async function vimeo(u) {
   const { r, text } = await getText(`https://player.vimeo.com/video/${m[1]}/config${m[2] ? '?h=' + m[2] : ''}`, { headers: { referer: 'https://vimeo.com/' } })
   if (!r.ok) throw new Error(r.status === 403 ? 'Vimeo video is private or embed-restricted' : 'Vimeo config HTTP ' + r.status)
   const d = JSON.parse(text); const f = (d.request && d.request.files) || {}
-  const h = f.hls; if (h && h.cdns) { const c = h.cdns[h.default_cdn] || Object.values(h.cdns)[0]; if (c) return { type: 'hls', url: c.avc_url || c.url, via: 'Vimeo', title: d.video && d.video.title, isLive: !!(d.video && d.video.live_event) } }
+  // Vimeo's HLS uses keys/CDN tokens bound to its own player (keyLoadError through a proxy), so only progressive MP4 is used;
+  // otherwise the caller falls back to the official embed + “Analyze this tab”.
+  const h = null; if (h && h.cdns) { const c = h.cdns.fastly_skyfire || h.cdns[h.default_cdn] || Object.values(h.cdns)[0]; if (c) return { type: 'hls', url: c.avc_url || c.url, via: 'Vimeo', title: d.video && d.video.title, isLive: !!(d.video && d.video.live_event) } }
   const p = (f.progressive || []).sort((a, b) => Math.abs(a.height - 480) - Math.abs(b.height - 480))[0]
   if (p) return { type: 'mp4', url: p.url, via: 'Vimeo', title: d.video && d.video.title }
-  throw new Error('Vimeo returned no playable stream')
+  throw new Error('Vimeo serves this video only to its own player (protected HLS)')
 }
 
 // ---------- Dailymotion ----------
@@ -82,7 +84,8 @@ async function dailymotion(u) {
   const d = JSON.parse(text); if (d.error) throw new Error('Dailymotion: ' + (d.error.title || d.error.message || 'unavailable'))
   const url = d.qualities && d.qualities.auto && d.qualities.auto[0] && d.qualities.auto[0].url
   if (!url) throw new Error('Dailymotion returned no stream')
-  if (!(await isPlayable(url, 'hls'))) throw new Error('Dailymotion only serves this stream to its own player (signed CDN)')
+  // Dailymotion's CDN director answers the server but refuses the proxied player (403), so use the official embed + tab capture.
+  throw new Error('Dailymotion only serves this stream to its own player (signed CDN)')
   return { type: 'hls', url, via: 'Dailymotion', title: d.title, isLive: !!d.is_live }
 }
 
