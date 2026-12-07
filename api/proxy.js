@@ -17,7 +17,9 @@ module.exports = async (req, res) => {
   if (!range && isMp4) range = `bytes=0-${MAX_CHUNK - 1}`
   if (range) headers.range = range
   let r
-  try { r = await fetch(u, { headers, redirect: 'follow', signal: AbortSignal.timeout(20000) }) } catch (err) { res.statusCode = 502; return res.end('Upstream fetch failed: ' + (err && err.message || err)) }
+  const snap = sp.get('snap') === '1' // live-thumbnail snapshot: bypass upstream caches so each poll gets the newest still
+  const target = snap ? u + (u.includes('?') ? '&' : '?') + '_=' + Math.floor(Date.now() / 5000) : u
+  try { r = await fetch(target, { headers, redirect: 'follow', signal: AbortSignal.timeout(20000) }) } catch (err) { res.statusCode = 502; return res.end('Upstream fetch failed: ' + (err && err.message || err)) }
   const ct = r.headers.get('content-type') || ''
   const isSegment = /\/(seg|sq)\/|\.(ts|m4s|aac|mp4)(\?|$)/i.test(u) || /video\/|audio\/|octet-stream/i.test(ct)
   const looksM3u8 = /mpegurl/i.test(ct) || (!isSegment && /\.m3u8(\?|$)|hls_playlist|hls_variant/i.test(u))
@@ -34,7 +36,7 @@ module.exports = async (req, res) => {
   res.statusCode = r.status
   for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified']) { const v = r.headers.get(h); if (v) res.setHeader(h, v) }
   if (!r.headers.get('accept-ranges') && isMp4) res.setHeader('accept-ranges', 'bytes')
-  res.setHeader('Cache-Control', r.ok ? 'public, max-age=30' : 'no-store')
+  res.setHeader('Cache-Control', r.ok && !snap ? 'public, max-age=30' : 'no-store')
   if (!r.body) return res.end()
   Readable.fromWeb(r.body).on('error', () => res.destroy()).pipe(res)
 }

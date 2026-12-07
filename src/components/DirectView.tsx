@@ -4,7 +4,7 @@ import { addMeasurement, getState } from '../lib/store'
 import { DetectorView, type FrameStats } from './DetectorView'
 
 export const isVideoUrl = (u: string) => /\.(mp4|webm|ogv|mov|m4v)(\?|#|$)/i.test(u)
-const isSnapshot = (u: string) => /\.(jpe?g|png|webp)(\?|#|$)|snapshot|snap\.cgi|image\.cgi/i.test(u)
+const isSnapshot = (u: string) => /\.(jpe?g|png|webp)(\?|#|$)|snapshot|snap\.cgi|image\.cgi|[?&]snap=1/i.test(u)
 /** Why a direct browser connection to this URL cannot work (or '' if it can be tried). */
 export function directBlocker(url?: string) {
   if (!url) return 'No stream URL configured for this camera.'
@@ -15,13 +15,13 @@ export function directBlocker(url?: string) {
 }
 
 /** Opens an HTTP(S) IP-camera stream directly in the browser (MJPEG / snapshot / MP4-WebM) and runs the in-browser detector when CORS allows. */
-export function DirectView({ url, running, cameraId, onStats, testid, source = 'live' }: { url: string; running: boolean; cameraId: string; onStats?: (s: FrameStats) => void; testid?: string; source?: 'live' | 'stream' }) {
+export function DirectView({ url, running, cameraId, onStats, testid, source = 'live', refreshMs = 1000, badge }: { url: string; running: boolean; cameraId: string; onStats?: (s: FrameStats) => void; testid?: string; source?: 'live' | 'stream'; refreshMs?: number; badge?: string }) {
   const img = useRef<HTMLImageElement>(null); const cv = useRef<HTMLCanvasElement>(null)
   const [cors, setCors] = useState(true); const [err, setErr] = useState(''); const [count, setCount] = useState<number | null>(null); const [tick, setTick] = useState(0)
   const runRef = useRef(running); runRef.current = running
   const video = isVideoUrl(url); const snap = isSnapshot(url)
   useEffect(() => { setCors(true); setErr(''); setCount(null) }, [url])
-  useEffect(() => { if (!snap || !running) return; const i = setInterval(() => setTick((t) => t + 1), 1000); return () => clearInterval(i) }, [snap, running])
+  useEffect(() => { if (!snap || !running) return; const i = setInterval(() => setTick((t) => t + 1), refreshMs); return () => clearInterval(i) }, [snap, running, refreshMs])
   useEffect(() => {
     if (video || !running || !cors) return
     let alive = true; const tracker = new Tracker(); let last = 0, lastT = performance.now(), fps = 0, frames = 0
@@ -52,8 +52,8 @@ export function DirectView({ url, running, cameraId, onStats, testid, source = '
       : <div className="flex aspect-video items-center justify-center text-sm text-slate-500">Stopped</div>}
     <canvas ref={cv} className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
     <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap gap-1.5 font-mono text-[11px]">
-      <span className="rounded bg-black/70 px-2 py-0.5 text-sky-300">DIRECT BROWSER STREAM</span>
-      {running && cors && count !== null && <span className="rounded bg-black/70 px-2 py-0.5 text-emerald-300" data-testid={testid ? testid + '-count' : undefined}>PEOPLE {count}</span>}
+      <span className="rounded bg-black/70 px-2 py-0.5 text-sky-300" data-testid={testid ? testid + '-badge' : undefined}>{badge || 'DIRECT BROWSER STREAM'}</span>
+      {running && cors && count !== null && <span className="rounded bg-black/70 px-2 py-0.5 text-emerald-300" data-testid={testid ? testid + '-count' : undefined} data-count={count}>PEOPLE {count}</span>}
       {running && !cors && !err && <span className="rounded bg-amber-900/80 px-2 py-0.5 text-amber-200" data-testid={testid ? testid + '-viewonly' : undefined}>VIEW ONLY – camera sends no CORS header, so AI counting needs the backend</span>}
     </div>
     {err && <div className="absolute inset-x-2 bottom-2 rounded bg-red-900/80 px-2 py-1 text-xs text-red-100">{err}</div>}

@@ -19,11 +19,27 @@ export function linkKind(url: string): LinkKind {
 }
 export type LinkStatus = { state: 'idle' | 'resolving' | 'loading' | 'analyzing' | 'view-only' | 'error'; text: string }
 type Fallback = { embed: string | null; reason: string; platform?: string }
-type Player = { mode: 'hls' | 'file'; src: string; via: 'direct' | 'proxy' } | { mode: 'direct-img'; url: string } | ({ mode: 'embed' } & Fallback) | ({ mode: 'capture'; stream: MediaStream; surface: 'tab' | 'window' } & Fallback) | null
-type Resolved = { ok: true; type: 'hls' | 'mp4' | 'mjpeg'; src: string; direct: string; via: string; title?: string; height?: number; isLive?: boolean; embed?: string | null }
+type Player = { mode: 'hls' | 'file'; src: string; via: 'direct' | 'proxy' | 'relay' } | { mode: 'direct-img'; url: string; snapshotMs?: number } | ({ mode: 'embed' } & Fallback) | ({ mode: 'capture'; stream: MediaStream; surface: 'tab' | 'window' } & Fallback) | null
+type Resolved = { ok: true; type: 'hls' | 'mp4' | 'mjpeg' | 'snapshot'; refreshMs?: number; src: string; direct: string; via: string; title?: string; height?: number; isLive?: boolean; embed?: string | null }
 type Unresolved = { ok: false; reason: string; embed?: string | null; platform?: string; title?: string }
 
 class ResolverMissing extends Error {}
+// Browser-side YouTube relay: when cloud servers are bot-checked, the viewer's own connection can still ask public Invidious
+// instances (CORS-enabled) for a proxied HLS stream. Best effort – instances come and go.
+const RELAYS = ['yt.chocolatemoo53.com', 'invidious.nerdvpn.de', 'inv.nadeko.net', 'invidious.tiekoetter.com', 'iv.melmac.space', 'invidious.f5.si']
+async function browserRelay(id: string): Promise<{ src: string; host: string } | null> {
+  const one = async (h: string) => {
+    const r = await fetch(`https://${h}/api/v1/videos/${id}`, { signal: AbortSignal.timeout(9000) }); const j = await r.json()
+    if (!j.hlsUrl) throw new Error('no hls'); const m = new URL(j.hlsUrl, `https://${h}/`); m.searchParams.set('local', 'true')
+    const t = await (await fetch(m, { signal: AbortSignal.timeout(8000) })).text(); if (!t.startsWith('#EXTM3U')) throw new Error('bad')
+    const lines = t.split('\n'); let best: { h: number; u: string } | null = null
+    for (let i = 0; i < lines.length; i++) if (lines[i].startsWith('#EXT-X-STREAM-INF')) { const hh = +(lines[i].match(/RESOLUTION=\d+x(\d+)/) || [])[1] || 0; const u = (lines[i + 1] || '').trim(); if (u && (!best || Math.abs(hh - 360) < Math.abs(best.h - 360))) best = { h: hh, u: new URL(u, m).toString() } }
+    const v = new URL(best ? best.u : m.toString()); if (!v.searchParams.has('local')) v.searchParams.set('local', 'true')
+    const vt = await (await fetch(v, { signal: AbortSignal.timeout(8000) })).text(); if (!vt.startsWith('#EXTM3U')) throw new Error('variant refused')
+    return { src: v.toString(), host: h }
+  }
+  return new Promise((res) => { let n = RELAYS.length; for (const h of RELAYS) one(h).then(res, () => { if (--n === 0) res(null) }) })
+}
 async function resolve(url: string): Promise<Resolved | Unresolved> {
   const r = await fetch('./api/resolve?url=' + encodeURIComponent(url), { signal: AbortSignal.timeout(28000) })
   const ct = r.headers.get('content-type') || ''
@@ -46,6 +62,7 @@ const ytEmbed = (id: string) => `https://www.youtube-nocookie.com/embed/${id}?au
  *  “Analyze this tab/window” (screen capture), so detection works for any link that can be shown on screen. */
 export function LinkView({ url, running, cameraId, onStats, onStatus, testid }: { url: string; running: boolean; cameraId: string; onStats?: (s: FrameStats) => void; onStatus?: (s: LinkStatus) => void; testid?: string }) {
   const [player, setPlayer] = useState<Player>(null); const [status, setStatusS] = useState<LinkStatus>({ state: 'idle', text: '' }); const [title, setTitle] = useState(''); const [via, setVia] = useState('')
+  const snapshotRef = useRef<Player>(null); const runRef = useRef(running); runRef.current = running
   const lastFrame = useRef(0); const embedBox = useRef<HTMLDivElement>(null); const fallback = useRef<Fallback>({ embed: null, reason: '' })
   const setStatus = (s: LinkStatus) => { setStatusS(s); onStatus?.(s) }
   const kind = linkKind(url)
@@ -55,6 +72,12 @@ export function LinkView({ url, running, cameraId, onStats, onStatus, testid }: 
   }
   const useResolved = (j: Resolved) => {
     setTitle(j.title || ''); setVia(j.via || ''); fallback.current = { embed: fixEmbed(j.embed), reason: 'the stream could not be played for analysis' }
+    if (j.type === 'snapshot') {
+      const snapP: Player = { mode: 'direct-img', url: j.src, snapshotMs: j.refreshMs || 15000 }; snapshotRef.current = snapP
+      setPlayer(snapP); setStatus({ state: 'loading', text: 'Snapshot mode – loading YouTube’s live still image… (trying a full-video relay from this browser)' })
+      const id = youtubeId(url); if (id) browserRelay(id).then((rl) => rl || (runRef.current ? new Promise<null>((ok) => setTimeout(ok, 6000, null)).then(() => browserRelay(id)) : null)).then((rl) => { if (!rl || !runRef.current) return; setPlayer((p) => (p && p.mode === 'direct-img' ? { mode: 'hls', src: rl.src, via: 'relay' } : p)); setVia(`YouTube via Invidious relay ${rl.host} (from this browser)`); setStatus({ state: 'loading', text: 'Full live video found via relay – switching from snapshot to video…' }) })
+      return
+    }
     if (j.type === 'mjpeg') { setPlayer({ mode: 'direct-img', url: j.direct }); setStatus({ state: 'loading', text: 'Opening MJPEG / image stream…' }); return }
     setPlayer({ mode: j.type === 'hls' ? 'hls' : 'file', src: j.src, via: 'proxy' }); setStatus({ state: 'loading', text: `Loading ${j.isLive ? 'live ' : ''}stream${j.height ? ` (${j.height}p)` : ''}…` })
   }
@@ -80,8 +103,9 @@ export function LinkView({ url, running, cameraId, onStats, onStatus, testid }: 
   }, [url, running])
   // Analysis heartbeat: only claim "analyzing" while detection results keep arriving.
   useEffect(() => { if (!running) return; const i = setInterval(() => { if (status.state === 'analyzing' && Date.now() - lastFrame.current > 6000) setStatus({ state: 'loading', text: 'Stream stalled – waiting for frames…' }) }, 2000); return () => clearInterval(i) }, [running, status.state])
-  const stats = (s: FrameStats) => { lastFrame.current = Date.now(); if (status.state !== 'analyzing' && status.state !== 'view-only') setStatus({ state: 'analyzing', text: player?.mode === 'capture' ? `Analyzing captured ${player.surface} (screen capture)` : 'Playing & analyzing' }); onStats?.(s) }
+  const stats = (s: FrameStats) => { lastFrame.current = Date.now(); if (status.state !== 'analyzing' && status.state !== 'view-only') setStatus({ state: 'analyzing', text: player?.mode === 'capture' ? `Analyzing captured ${player.surface} (screen capture)` : player?.mode === 'direct-img' && player.snapshotMs ? 'Snapshot mode – analyzing YouTube’s live still (YouTube refreshes it every few minutes; full video is blocked for cloud servers)' : player?.mode === 'hls' && player.via === 'relay' ? 'Playing & analyzing full live video (via relay)' : 'Playing & analyzing' }); onStats?.(s) }
   const mediaErr = async (msg: string) => {
+    if (player && player.mode === 'hls' && player.via === 'relay' && snapshotRef.current) { setPlayer(snapshotRef.current); setVia('YouTube live snapshot (relay failed: ' + msg + ')'); setStatus({ state: 'loading', text: 'Relay stream failed – back to snapshot mode…' }); return }
     if (player && (player.mode === 'hls' || player.mode === 'file') && player.via === 'direct') {
       setStatus({ state: 'resolving', text: 'Direct playback blocked (CORS / network) – retrying through the stream proxy…' })
       try { const j = await resolve(url); if (j.ok && j.type !== 'mjpeg') { setPlayer({ mode: player.mode, src: j.src, via: 'proxy' }); setVia((j.via || '') + ' via proxy'); return } setStatus({ state: 'error', text: `Cannot play this link: ${msg}. ${j.ok ? '' : j.reason}` }); return }
@@ -93,7 +117,8 @@ export function LinkView({ url, running, cameraId, onStats, onStatus, testid }: 
     }
     setStatus({ state: 'error', text: `Cannot play this link: ${msg}` })
   }
-  const detErr = (m: string) => { if (/insecure|cross-origin|tainted|SecurityError/i.test(m)) toFallback({ embed: fallback.current.embed, reason: 'the stream’s pixels are cross-origin, so the AI cannot read them directly' }) }
+  const detErr = (m: string) => { if (/insecure|cross-origin|tainted|SecurityError/i.test(m) && player?.mode === 'hls' && player.via === 'relay' && snapshotRef.current) { setPlayer(snapshotRef.current); setVia('YouTube live snapshot (relay pixels not readable here)'); return }
+    if (/insecure|cross-origin|tainted|SecurityError/i.test(m)) toFallback({ embed: fallback.current.embed, reason: 'the stream’s pixels are cross-origin, so the AI cannot read them directly' }) }
   const openWindow = () => { const w = window.open(url, 'sca-link-window', 'popup,width=1000,height=640'); if (!w) setStatus({ state: 'view-only', text: 'Pop-up blocked – allow pop-ups for this site, or open the link in another tab yourself, then press “Analyze that window”.' }) }
   const capture = async (surface: 'tab' | 'window') => {
     if (player?.mode !== 'embed') return
@@ -120,7 +145,12 @@ export function LinkView({ url, running, cameraId, onStats, onStatus, testid }: 
     {!running ? <div className="flex aspect-video items-center justify-center rounded-xl border border-dashed border-navy-600 bg-navy-950 p-4 text-center text-sm text-slate-500">Paste a link above and press “Play &amp; analyze”.</div>
       : player?.mode === 'hls' ? <DetectorView key={player.src} testid={T('det')} hlsSrc={player.src} running={running} cameraId={cameraId} source="stream" onStats={stats} onMediaError={mediaErr} onDetectError={detErr} />
       : player?.mode === 'file' ? <DetectorView key={player.src} testid={T('det')} src={player.src} loop running={running} cameraId={cameraId} source="stream" onStats={stats} onMediaError={mediaErr} onDetectError={detErr} />
-      : player?.mode === 'direct-img' ? <DirectView source="stream" testid={T('direct')} url={player.url} running={running} cameraId={cameraId} onStats={stats} />
+      : player?.mode === 'direct-img' && player.snapshotMs ? <div className="space-y-2">
+          {fallback.current.embed && <div ref={embedBox} className="relative overflow-hidden rounded-xl bg-black"><iframe data-testid={T('embed')} className="aspect-video w-full" src={fallback.current.embed} title="Live video (view)" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" /></div>}
+          <DirectView source="stream" testid={T('direct')} url={player.url} running={running} cameraId={cameraId} onStats={stats} refreshMs={player.snapshotMs} badge={`SNAPSHOT MODE · polled every ${Math.round(player.snapshotMs / 1000)} s · YouTube updates the still every few min`} />
+          {fallback.current.embed && <div className="text-[11px] text-slate-500">Top: live video (view only). Bottom: AI on YouTube’s live still. On a computer you can switch to full-rate analysis: <button className="btn-ghost btn-xs" data-testid={T('capture')} onClick={() => { setPlayer({ mode: 'embed', ...fallback.current }); setTimeout(() => document.querySelector<HTMLButtonElement>(`[data-testid="${T('capture')}"]`)?.click(), 50) }}>Analyze this tab</button></div>}
+        </div>
+      : player?.mode === 'direct-img' ? <DirectView source="stream" testid={T('direct')} url={player.url} running={running} cameraId={cameraId} onStats={stats} refreshMs={player.snapshotMs || 1000} badge={player.snapshotMs ? `SNAPSHOT MODE · polled every ${Math.round(player.snapshotMs / 1000)} s · YouTube updates the still every few min` : undefined} />
       : fb ? <div className="space-y-2">
           {fb.embed ? <div ref={embedBox} className="relative overflow-hidden rounded-xl bg-black"><iframe data-testid={T('embed')} className="aspect-video w-full" src={fb.embed} title="Embedded video player" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" /></div>
             : player?.mode !== 'capture' && <div className="flex aspect-video flex-col items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-black p-4 text-center text-sm text-amber-200" data-testid={T('no-embed')}>This site can’t be shown inside the dashboard (it blocks embedding or needs a login).<button className="btn-ghost btn-xs" data-testid={T('open')} onClick={openWindow}><ExternalLink size={13} />Open link in a new window</button></div>}

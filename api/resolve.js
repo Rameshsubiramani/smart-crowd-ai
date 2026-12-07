@@ -43,6 +43,7 @@ async function playerWith(cl, id, withVisitor) {
 async function player(id, tried) {
   let last = null
   for (const withVisitor of [false, true]) for (const cl of CLIENTS) {
+    if (withVisitor && tried.filter((t) => /LOGIN_REQUIRED/.test(t)).length >= 4) break // IP-level bot check: visitorData won't help, save time for the relays
     try {
       const j = await playerWith(cl, id, withVisitor); const ps = j.playabilityStatus || {}; const sd = j.streamingData || {}
       const live = !!(j.videoDetails && (j.videoDetails.isLive || j.videoDetails.isLiveContent && !j.videoDetails.lengthSeconds))
@@ -66,6 +67,49 @@ function pickVariant(master, base, want = 360) {
   return vs[0] || null
 }
 
+const INVIDIOUS = ['yt.chocolatemoo53.com', 'invidious.nerdvpn.de', 'inv.nadeko.net', 'invidious.tiekoetter.com', 'yewtu.be', 'invidious.privacyredirect.com', 'iv.melmac.space', 'invidious.f5.si', 'inv.tux.pizza', 'invidious.protokolla.fi', 'iv.datura.network', 'invidious.materialio.us']
+const PIPED = ['pipedapi.kavin.rocks', 'api.piped.private.coffee', 'pipedapi.adminforge.de', 'pipedapi.reallyaweso.me', 'pipedapi.leptons.xyz', 'piped-api.lunar.icu']
+let invList = null, invAt = 0
+async function invidiousHosts() {
+  if (invList && Date.now() - invAt < 3600e3) return invList
+  try { const r = await fetch('https://api.invidious.io/instances.json?sort_by=health', { signal: AbortSignal.timeout(3000) }); const d = await r.json()
+    const live = d.filter(([, i]) => i && i.type === 'https' && i.api !== false).map(([n]) => n); invList = [...new Set([...INVIDIOUS, ...live])].slice(0, 16) } catch { invList = INVIDIOUS }
+  invAt = Date.now(); return invList
+}
+const any = (ps) => new Promise((res, rej) => { let n = ps.length, errs = []; if (!n) rej(new Error('no relays')); ps.forEach((p) => p.then(res, (e) => { errs.push(e.message); if (--n === 0) rej(new Error(errs.slice(0, 30).join('; '))) })) })
+async function youtubeViaRelays(id, q) {
+  const hosts = await invidiousHosts()
+  const inv = hosts.map(async (h) => {
+    const r = await fetch(`https://${h}/api/v1/videos/${id}?fields=title,liveNow,hlsUrl,formatStreams`, { signal: AbortSignal.timeout(10000), headers: { 'user-agent': P.BROWSER_UA } })
+    if (!r.ok) throw new Error(h + ' HTTP ' + r.status); const j = await r.json(); if (j.error) throw new Error(h + ': ' + j.error)
+    if (j.hlsUrl) {
+      const master = new URL(j.hlsUrl, `https://${h}/`); master.searchParams.set('local', 'true')
+      const mr = await fetch(master, { signal: AbortSignal.timeout(8000) }); const t = await mr.text(); if (!t.startsWith('#EXTM3U')) throw new Error(h + ' bad HLS')
+      const v = pickVariant(t, master.toString(), q); if (!v) throw new Error(h + ' no variant')
+      const vu = new URL(v.uri); if (!vu.searchParams.has('local')) vu.searchParams.set('local', 'true')
+      const pr = await fetch(vu, { signal: AbortSignal.timeout(8000) }); const pt = await pr.text(); if (!pt.startsWith('#EXTM3U')) throw new Error(h + ' variant refused')
+      return { type: 'hls', url: vu.toString(), height: v.h, via: `YouTube via Invidious relay (${h})`, title: j.title, isLive: !!j.liveNow }
+    }
+    const f = (j.formatStreams || []).find((x) => /mp4/.test(x.type || '')); if (!f) throw new Error(h + ' no stream')
+    const fu = new URL(f.url, `https://${h}/`); fu.searchParams.set('local', 'true')
+    if (!(await P.isPlayable(fu.toString(), 'mp4'))) throw new Error(h + ' mp4 refused')
+    return { type: 'mp4', url: fu.toString(), via: `YouTube via Invidious relay (${h})`, title: j.title }
+  })
+  const piped = PIPED.map(async (h) => {
+    const r = await fetch(`https://${h}/streams/${id}`, { signal: AbortSignal.timeout(7000) }); const j = await r.json(); if (j.error || !j.hls) throw new Error(h + ': ' + String(j.error || 'no hls').slice(0, 80))
+    const mr = await fetch(j.hls, { signal: AbortSignal.timeout(6000) }); const t = await mr.text(); if (!t.startsWith('#EXTM3U')) throw new Error(h + ' bad HLS')
+    const v = pickVariant(t, j.hls, q); return { type: 'hls', url: v ? v.uri : j.hls, height: v && v.h, via: `YouTube via Piped relay (${h})`, title: j.title, isLive: !!j.livestream }
+  })
+  return any([...inv, ...piped])
+}
+async function youtubeSnapshot(id) {
+  for (const f of ['maxresdefault_live.jpg', 'hqdefault_live.jpg']) {
+    const u = `https://i.ytimg.com/vi/${id}/${f}`
+    const r = await fetch(u, { method: 'HEAD', signal: AbortSignal.timeout(4000) }).catch(() => null)
+    if (r && r.ok) return { type: 'snapshot', url: u, via: 'YouTube live snapshot (thumbnail refreshed by YouTube, not full video)', isLive: true, refreshMs: 15000 }
+  }
+  throw new Error('no live thumbnail (not a live stream)')
+}
 async function resolveYouTube(id, q) {
   const tried = []; const j = await player(id, tried); const ps = j.playabilityStatus || {}
   const meta = { videoId: id, title: (j.videoDetails && j.videoDetails.title) || '', isLive: !!(j.videoDetails && j.videoDetails.isLive) }
@@ -99,7 +143,15 @@ function embedFor(raw, h) {
 }
 // Returns a media descriptor or throws Error (with .embed when a viewable page/player is known).
 async function resolveAny(raw, q, depth = 0) {
-  const yt = youtubeId(raw); if (yt) { try { return await resolveYouTube(yt, q) } catch (e) { e.embed = embedFor(raw, ''); e.platform = 'YouTube'; throw e } }
+  const yt = youtubeId(raw)
+  if (yt) {
+    let first
+    try { return await resolveYouTube(yt, q) } catch (e) { first = e; if (/ERROR: This video is unavailable/.test(e.message)) { e.embed = embedFor(raw, ''); e.platform = 'YouTube'; throw e } }
+    // Cloud IPs get YouTube's bot check: try public Invidious/Piped relays, then the live-thumbnail snapshot mode.
+    try { return await youtubeViaRelays(yt, q) } catch (e2) { first.relays = e2.message }
+    try { const sn = await youtubeSnapshot(yt); sn.notes = `innertube: ${first.message}; relays: ${first.relays}`.slice(0, 1500); return sn } catch (e3) { first.snapshot = e3.message }
+    first.embed = embedFor(raw, ''); first.platform = 'YouTube'; first.message += ` (relays: ${first.relays}; snapshot: ${first.snapshot})`; throw first
+  }
   const u = publicHttpUrl(raw); if (!u) throw new Error('Only public http(s) links can be opened')
   const h = P.host(raw); const fail = (e, platform) => { e.platform = e.platform || platform; if (e.embed === undefined) e.embed = embedFor(raw, h); return e }
   if (/(^|\.)twitch\.tv$/.test(h)) { try { return await P.twitch(raw) } catch (e) { throw fail(e, 'Twitch') } }
@@ -142,8 +194,8 @@ module.exports = async (req, res) => {
   if (!/^[a-z]+:\/\//i.test(raw) && !/^[A-Za-z0-9_-]{11}$/.test(raw)) raw = 'https://' + raw
   try {
     const x = await resolveAny(raw, q)
-    const src = x.type === 'mjpeg' ? x.url : proxyUrl(x.url)
-    return json(res, 200, { ok: true, type: x.type, src, direct: x.url, via: x.via, title: x.title || '', isLive: !!x.isLive, height: x.height, embed: embedFor(raw, P.host(raw)) })
+    const src = x.type === 'mjpeg' ? x.url : x.type === 'snapshot' ? proxyUrl(x.url) + '&snap=1' : proxyUrl(x.url)
+    return json(res, 200, { ok: true, type: x.type, src, direct: x.url, via: x.via, title: x.title || '', isLive: !!x.isLive, height: x.height, refreshMs: x.refreshMs, notes: x.notes, embed: embedFor(raw, P.host(raw)) })
   } catch (e) {
     return json(res, 200, { ok: false, platform: e.platform || '', reason: String(e && e.message || e), embed: e.embed || null, title: e.title || (e.meta && e.meta.title) || '', ...(e.meta ? { tried: e.meta.tried } : {}) })
   }
