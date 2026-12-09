@@ -73,8 +73,12 @@
   ],
   "rewrites": [
     {
-      "source": "/fast/:path*",
-      "destination": "/:path*"
+      "source": "/fast/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/fast/:path+",
+      "destination": "/:path+"
     }
   ]
 }
