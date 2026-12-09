@@ -53,18 +53,21 @@ export async function hashPassword(password: string, salt: string) { return sha2
 
 export async function loadState() {
   let saved: Partial<State> = {}
-  try { saved = JSON.parse(localStorage.getItem(LS) || '{}') } catch { saved = {} }
-  let users = saved.users
-  if (!users?.length) {
+  try { const v = JSON.parse(localStorage.getItem(LS) || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) saved = v } catch { saved = {} }
+  if (!saved.settings || typeof saved.settings !== 'object') saved.settings = undefined
+  for (const k of ['locations', 'cameras', 'alerts', 'routes', 'restrictions', 'notifications', 'logs', 'predictions', 'research'] as const) if (saved[k] !== undefined && !Array.isArray(saved[k])) delete saved[k]
+  let users = Array.isArray(saved.users) ? saved.users.filter((u) => u && typeof u === 'object' && typeof u.id === 'string' && typeof u.username === 'string' && typeof u.salt === 'string' && typeof u.hash === 'string') : []
+  if (!users.length) {
     users = await Promise.all(demoAccounts.map(async (a) => { const salt = uid(); return {
-      id: uid('U-'), username: a.username, name: a.name, role: a.role, email: a.email, salt, hash: await hashPassword(a.password, salt),
+      id: uid('U-'), username: a.username, name: a.name, role: a.role, email: a.email, salt, hash: await hashPassword(a.password, salt).catch(() => 'sha-unavailable'),
       assignedLocations: 'assigned' in a ? a.assigned! : [], active: true, createdAt: Date.now() } as User }))
   }
   const settings: Settings = { ...defaultSettings, ...(saved.settings || {}), thresholds: { ...defaultSettings.thresholds, ...(saved.settings?.thresholds || {}) } }
   // v2 detector upgrade: move saved COCO-SSD settings to the new YOLO default once (the user can switch back in AI Human Detection).
   if ((settings.detectorVersion || 1) < 2) { settings.modelBase = defaultSettings.modelBase; settings.minConfidence = defaultSettings.minConfidence; settings.smoothCounts = true; settings.detectorVersion = 2 }
   let measurements: Measurement[] = []
-  try { measurements = ((await idbGet('sca-measurements')) as Measurement[]) || [] } catch { measurements = [] }
+  // IndexedDB can hang (private mode, blocked storage, a stuck upgrade in another tab) – never let it hold back the login page.
+  try { const m = await Promise.race([idbGet('sca-measurements'), new Promise((r) => setTimeout(r, 3000))]); measurements = Array.isArray(m) ? (m as Measurement[]) : [] } catch { measurements = [] }
   const cutoff = Date.now() - settings.retentionDays * 86400e3
   measurements = measurements.filter((m) => m.ts >= cutoff)
   lastSavedMeasurements = measurements
