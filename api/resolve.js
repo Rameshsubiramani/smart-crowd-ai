@@ -1,7 +1,7 @@
 // GET /api/resolve?url=<any video link or web page>  (YouTube, Twitch, Vimeo, Dailymotion, webcam pages, HLS/MP4/MJPEG, generic pages)
 // Resolves a YouTube watch/live/short link to a low-resolution HLS (live) or MP4 (VOD) stream and returns a signed,
 // same-origin, CORS-enabled proxy URL so the browser can draw frames to a canvas for person detection.
-const { proxyUrl, publicHttpUrl, json } = require('./_lib')
+const { proxyUrl, publicHttpUrl, assertPublicHost, json } = require('./_lib')
 const P = require('./_platforms')
 
 // Several innertube clients are tried in turn: YouTube applies bot checks per client and per IP range, so the first one
@@ -158,8 +158,10 @@ async function resolveAny(raw, q, depth = 0) {
   if (/(^|\.)vimeo\.com$/.test(h)) { try { return await P.vimeo(raw) } catch (e) { throw fail(e, 'Vimeo') } }
   if (/(^|\.)(dailymotion\.com|dai\.ly)$/.test(h)) { try { return await P.dailymotion(raw) } catch (e) { throw fail(e, 'Dailymotion') } }
   if (/(^|\.)skylinewebcams\.com$/.test(h)) { try { return await P.skyline(raw) } catch (e) { throw fail(e, 'SkylineWebcams') } }
-  if (/\.m3u8(\?|#|$)/i.test(u.pathname + u.search)) return { type: 'hls', url: u.toString(), via: 'direct HLS link' }
-  if (/\.(mp4|webm|m4v|mov|ogv)(\?|#|$)/i.test(u.pathname)) return { type: 'mp4', url: u.toString(), via: 'direct video file' }
+  try { await assertPublicHost(u.toString()) } catch (e) { throw fail(new Error('This link cannot be opened: ' + e.message), 'link') }
+  // Direct media links are checked before a proxy link is issued (no signed links for dead or non-media URLs).
+  if (/\.m3u8(\?|#|$)/i.test(u.pathname + u.search)) { if (!(await P.isPlayable(u.toString(), 'hls'))) throw fail(new Error('This .m3u8 link did not return an HLS playlist (stream offline, wrong address, or the server refuses access)'), 'HLS'); return { type: 'hls', url: u.toString(), via: 'direct HLS link' } }
+  if (/\.(mp4|webm|m4v|mov|ogv)(\?|#|$)/i.test(u.pathname)) { if (!(await P.isPlayable(u.toString(), 'file'))) throw fail(new Error('This video file link did not return a video (wrong address, removed, or access refused)'), 'video file'); return { type: 'mp4', url: u.toString(), via: 'direct video file' } }
   // Unknown link: look at what it actually serves.
   let r; try { r = await fetch(u.toString(), { redirect: 'follow', signal: AbortSignal.timeout(9000), headers: { 'user-agent': P.BROWSER_UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html,application/xhtml+xml,*/*' } }) }
   catch (e) { throw fail(new Error('The server could not reach this link: ' + (e && e.message || e)), WALLED.test(h) ? h : 'web page') }

@@ -1,7 +1,7 @@
 // Platform resolvers for the Video / Live link camera (no external dependencies).
 // Each returns { type: 'hls'|'mp4'|'mjpeg', url, via, title?, isLive? } or throws an Error whose
 // message explains why; `embedFor()` gives a viewable embed for the "Analyze this tab" fallback.
-const { publicHttpUrl } = require('./_lib')
+const { publicHttpUrl, assertPublicHost } = require('./_lib')
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 const TWITCH_CID = 'kimne78kx3ncx6brgo4mv6wki5h1ko' // public web-player client id
 const RESERVED_TWITCH = new Set(['directory', 'videos', 'p', 'settings', 'downloads', 'search', 'subscriptions', 'inventory', 'wallet', 'drops', 'turbo', 'friends', 'jobs'])
@@ -9,7 +9,7 @@ const RESERVED_TWITCH = new Set(['directory', 'videos', 'p', 'settings', 'downlo
 const host = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/^(www|m|mobile)\./, '') } catch { return '' } }
 const timeout = (ms) => AbortSignal.timeout(ms)
 async function getText(url, opts = {}, limit = 2_500_000) {
-  if (!publicHttpUrl(url)) throw new Error('only public http(s) links are allowed')
+  await assertPublicHost(url)
   const r = await fetch(url, { redirect: 'follow', signal: timeout(opts.ms || 8000), headers: { 'user-agent': BROWSER_UA, 'accept-language': 'en-US,en;q=0.9', ...(opts.headers || {}) }, method: opts.method || 'GET', body: opts.body })
   if (r.url && !publicHttpUrl(r.url)) throw new Error('redirected to a private address')
   const buf = Buffer.from(await r.arrayBuffer()); return { r, text: buf.subarray(0, limit).toString('utf8') }
@@ -17,7 +17,7 @@ async function getText(url, opts = {}, limit = 2_500_000) {
 async function isPlayable(url, kind) {
   try {
     if (kind === 'hls') { const { r, text } = await getText(url, { ms: 6000 }, 4000); return r.ok && text.trimStart().startsWith('#EXTM3U') }
-    const r = await fetch(url, { headers: { 'user-agent': BROWSER_UA, range: 'bytes=0-1' }, redirect: 'follow', signal: timeout(6000) }); try { await r.body?.cancel() } catch { /* */ }
+    await assertPublicHost(url); const r = await fetch(url, { headers: { 'user-agent': BROWSER_UA, range: 'bytes=0-1' }, redirect: 'follow', signal: timeout(6000) }); if (r.url && !publicHttpUrl(r.url)) return false; try { await r.body?.cancel() } catch { /* */ }
     return r.ok && /video|octet|mp4|webm/i.test(r.headers.get('content-type') || 'video')
   } catch { return false }
 }

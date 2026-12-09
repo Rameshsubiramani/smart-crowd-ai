@@ -132,7 +132,8 @@ try {
   await nav(page, 'research'); await page.getByTestId('ds-sample').click(); await page.waitForFunction(() => /Sample dataset loaded/.test(document.querySelector('[data-testid="research-busy"]')?.textContent || ''), null, { timeout: 20000 })
   await page.getByTestId('eval-count').click(); await page.waitForFunction(() => /Done/.test(document.querySelector('[data-testid="research-busy"]')?.textContent || ''), null, { timeout: 90000 })
   ok('Research: sample dataset → counting metrics computed', (await page.getByTestId('results-counting').innerText()).includes('Sample: OpenCV'))
-  await page.getByTestId('eval-det').click(); await page.waitForFunction(() => /Done/.test(document.querySelector('[data-testid="research-busy"]')?.textContent || ''), null, { timeout: 90000 })
+  // the busy line still says "Done." from the counting run, so wait for the detection result row itself
+  await page.getByTestId('eval-det').click(); await page.waitForFunction(() => /Sample: OpenCV/.test(document.querySelector('[data-testid="results-detection"]')?.textContent || '') || /failed/.test(document.querySelector('[data-testid="research-busy"]')?.textContent || ''), null, { timeout: 90000 }).catch(() => {})
   ok('Research: sample dataset → detection metrics computed', (await page.getByTestId('results-detection').innerText()).includes('Sample: OpenCV'))
   await shot(page, '07-research-sample-dataset')
   await nav(page, 'diversion'); await page.getByTestId('div-loc-LOC-004').click(); await page.getByTestId('highlight-map').click(); await page.getByTestId('map-detail').waitFor({ timeout: 10000 })

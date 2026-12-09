@@ -32,13 +32,21 @@ export function useStore<T>(sel: (s: State) => T): T {
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 let lastSavedMeasurements: Measurement[] | null = null
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = undefined
+  if (!state) return
+  const { measurements, activeStreams, backend, sessionUserId, ...rest } = state
+  try { localStorage.setItem(LS, JSON.stringify(rest)) } catch { /* quota */ }
+  if (measurements !== lastSavedMeasurements) { lastSavedMeasurements = measurements; idbSet('sca-measurements', measurements).catch(() => {}) }
+}
 function scheduleSave() {
   clearTimeout(saveTimer)
-  saveTimer = setTimeout(() => {
-    const { measurements, activeStreams, backend, sessionUserId, ...rest } = state
-    try { localStorage.setItem(LS, JSON.stringify(rest)) } catch { /* quota */ }
-    if (measurements !== lastSavedMeasurements) { lastSavedMeasurements = measurements; idbSet('sca-measurements', measurements).catch(() => {}) }
-  }, 600)
+  saveTimer = setTimeout(saveNow, 600)
+}
+// Never lose a pending save (e.g. a reload right after signing in) – flush when the page is hidden or closed.
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { if (saveTimer) saveNow() })
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && saveTimer) saveNow() })
 }
 
 export async function hashPassword(password: string, salt: string) { return sha256(salt + ':' + password) }
@@ -77,7 +85,7 @@ export async function login(username: string, password: string) {
   const u = state.users.find((x) => x.username.toLowerCase() === username.trim().toLowerCase())
   if (!u || !u.active || (await hashPassword(password, u.salt)) !== u.hash) { log(username || 'unknown', 'login-failed'); return false }
   localStorage.setItem(SESSION, JSON.stringify({ uid: u.id, exp: Date.now() + 8 * 3600e3 }))
-  setState({ sessionUserId: u.id }); log(u.username, 'login', `role=${u.role}`); return true
+  setState({ sessionUserId: u.id }); log(u.username, 'login', `role=${u.role}`); saveNow(); return true
 }
 export function logout() { const u = currentUser(); if (u) log(u.username, 'logout'); localStorage.removeItem(SESSION); setState({ sessionUserId: null }) }
 export function log(user: string, action: string, detail?: string) {

@@ -19,6 +19,7 @@ export async function loadYolo(): Promise<InferenceSession> {
   loading = (async () => {
     const t0 = performance.now()
     ort = await import('onnxruntime-web')
+    ort.env.logLevel = 'error' // ORT prints harmless warnings (e.g. "Unknown CPU vendor" on virtual CPUs) through console.error
     ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`
     // Multi-threading needs cross-origin isolation (COOP/COEP), which would break the YouTube/Twitch embeds, so 1 thread.
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1
@@ -39,7 +40,7 @@ export async function loadYolo(): Promise<InferenceSession> {
     let lastErr: unknown
     for (const ep of eps) {
       try {
-        session = await ort.InferenceSession.create(buf, { executionProviders: [ep], graphOptimizationLevel: 'all' })
+        session = await ort.InferenceSession.create(buf, { executionProviders: [ep], graphOptimizationLevel: 'all', logSeverityLevel: 3 })
         // warm-up (WebGPU compiles shaders on the first run)
         const x = new ort.Tensor('float32', new Float32Array(3 * 640 * 640), [1, 3, 640, 640]); await session.run({ [session.inputNames[0]]: x })
         if (ep === 'webgpu' && !want) { // keep WebGPU only if it is actually faster than the CPU path (~350 ms per 640 frame on a laptop CPU)

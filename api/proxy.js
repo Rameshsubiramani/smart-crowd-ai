@@ -1,6 +1,6 @@
 // GET /api/proxy?u=&e=&s=  – signed, CORS-enabled media proxy. HLS playlists are rewritten so every child playlist,
 // segment and key also goes through this proxy (same-origin for the page → canvas pixels readable by the detector).
-const { proxyUrl, verify, publicHttpUrl, cors } = require('./_lib')
+const { proxyUrl, verify, publicHttpUrl, assertPublicHost, cors } = require('./_lib')
 const { Readable } = require('node:stream')
 const MAX_CHUNK = 3 * 1024 * 1024 // keep each response under the function payload limit
 
@@ -19,8 +19,10 @@ module.exports = async (req, res) => {
   let r
   const snap = sp.get('snap') === '1' // live-thumbnail snapshot: bypass upstream caches so each poll gets the newest still
   const target = snap ? u + (u.includes('?') ? '&' : '?') + '_=' + Math.floor(Date.now() / 5000) : u
+  try { await assertPublicHost(u) } catch (err) { res.statusCode = 403; return res.end('Blocked: ' + err.message) }
   try { r = await fetch(target, { headers, redirect: 'follow', signal: AbortSignal.timeout(20000) }) } catch (err) { res.statusCode = 502; return res.end('Upstream fetch failed: ' + (err && err.message || err)) }
   const ct = r.headers.get('content-type') || ''
+  if (r.url && !publicHttpUrl(r.url)) { res.statusCode = 403; return res.end('Blocked: redirected to a private address') }
   const isSegment = /\/(seg|sq)\/|\.(ts|m4s|aac|mp4)(\?|$)/i.test(u) || /video\/|audio\/|octet-stream/i.test(ct)
   const looksM3u8 = /mpegurl/i.test(ct) || (!isSegment && /\.m3u8(\?|$)|hls_playlist|hls_variant/i.test(u))
   if (r.ok && looksM3u8) {
@@ -33,6 +35,8 @@ module.exports = async (req, res) => {
     }
     res.statusCode = r.status; res.setHeader('Content-Type', ct || 'text/plain'); return res.end(text)
   }
+  // Media-only proxy: refuse web pages, scripts and API responses so a signed link cannot be used as a general web proxy.
+  if (/text\/html|javascript|json|xml|text\/css/i.test(ct) && !looksM3u8) { try { await r.body?.cancel() } catch { /* */ } res.statusCode = 415; return res.end('Not a media response') }
   res.statusCode = r.status
   for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified']) { const v = r.headers.get(h); if (v) res.setHeader(h, v) }
   if (!r.headers.get('accept-ranges') && isMp4) res.setHeader('accept-ranges', 'bytes')

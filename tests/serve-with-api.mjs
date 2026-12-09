@@ -8,7 +8,10 @@ const root = new URL('../dist/', import.meta.url).pathname
 const port = +(process.argv[2] || 4320)
 process.env.SCA_PROXY_SECRET ||= 'local-test-secret'
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webm': 'video/webm', '.jpg': 'image/jpeg', '.csv': 'text/csv', '.json': 'application/json', '.m3u8': 'application/vnd.apple.mpegurl', '.ts': 'video/mp2t', '.mp4': 'video/mp4' }
+// apply vercel.json response headers (CSP etc.) so local runs match production
+const vh = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url))).headers?.[0]?.headers || []
 http.createServer(async (req, res) => {
+  for (const h of vh) res.setHeader(h.key, h.value)
   const u = new URL(req.url, 'http://x')
   const m = u.pathname.match(/^\/api\/([a-z]+)$/)
   if (m && fs.existsSync(new URL(`../api/${m[1]}.js`, import.meta.url))) {
