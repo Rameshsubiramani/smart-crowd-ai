@@ -49,7 +49,7 @@ export async function loadDetector(key: string = DEFAULT_MODEL): Promise<void> {
     const y = await import('./yolo'); await y.loadYolo()
     backendName = y.yoloInfo.provider === 'webgpu' ? 'webgpu' : `wasm-cpu×${y.yoloInfo.threads}`; modelInfo.name = 'YOLOv8n ' + m.size + (m.tiles ? ' + sliced tiles' : ''); modelInfo.loadMs = y.yoloInfo.loadMs
   } catch (e) {
-    console.warn('YOLO unavailable, falling back to COCO-SSD lite', e); active = 'lite_mobilenet_v2'; await loadCoco('lite_mobilenet_v2'); modelInfo.name += ' (fallback – YOLO failed to load)'
+    console.warn('YOLO unavailable, falling back to COCO-SSD lite', e); active = 'lite_mobilenet_v2'; await loadCoco('lite_mobilenet_v2'); if (!modelInfo.name.includes('fallback')) modelInfo.name += ' (fallback – YOLO failed to load)'
   }
 }
 export const detectorReady = () => (MODELS[active].yolo ? !!modelInfo.name : !!model)

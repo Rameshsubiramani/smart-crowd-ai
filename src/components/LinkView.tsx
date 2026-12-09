@@ -48,7 +48,7 @@ async function browserRelay(id: string): Promise<{ src: string; host: string } |
 async function resolve(url: string): Promise<Resolved | Unresolved> {
   const r = await fetch('./api/resolve?url=' + encodeURIComponent(url) + '&q=' + wantHeight(), { signal: AbortSignal.timeout(28000) })
   const ct = r.headers.get('content-type') || ''
-  if (!ct.includes('json')) throw new ResolverMissing(r.status === 404 ? 'the stream resolver is not available on this server' : 'resolver HTTP ' + r.status)
+  if (!ct.includes('json')) { if (r.status === 404) throw new ResolverMissing('the stream resolver is not available on this server'); throw new Error('the link server is temporarily unavailable (HTTP ' + r.status + ') – try again shortly') }
   return r.json()
 }
 export function isPrivateHost(raw: string) { try { const h = new URL(raw).hostname.toLowerCase(); return h === 'localhost' || h.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(h) } catch { return false } }

@@ -59,7 +59,7 @@ export default function Layout() {
       <div className="absolute bottom-0 w-full border-t border-navy-700/70 p-3 text-xs">
         <div className="flex items-center gap-2"><div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent/30 font-bold text-sky-200">{user?.name[0]}</div>
           <div className="min-w-0"><div className="truncate font-semibold text-slate-200" data-testid="current-user">{user?.name}</div><div className="uppercase tracking-wider text-slate-500" data-testid="current-role">{user?.role === 'officer' ? 'Security Officer' : user?.role === 'admin' ? 'Administrator' : 'Viewer'}</div></div>
-          <button className="btn-ghost btn-xs ml-auto" data-testid="logout" title="Sign out" onClick={() => { stopAll(); logout(); nav('/login') }}><LogOut size={14} /></button></div>
+          <button className="btn-ghost btn-xs ml-auto" data-testid="logout" title="Sign out" onClick={() => { stopAll(); logout(); nav('/login') }} aria-label="Sign out"><LogOut size={14} /></button></div>
       </div>
     </aside>
     <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
@@ -76,7 +76,7 @@ export default function Layout() {
       </header>
       <main className="min-w-0 flex-1 p-4 md:p-6">
         {(!onLive || !canLive) && <Suspense fallback={<div className="muted">Loading…</div>}><Outlet /></Suspense>}
-        {canLive && <div className={onLive ? '' : 'pointer-events-none fixed -left-[10000px] top-0 w-[900px] opacity-0'} aria-hidden={!onLive}><LiveWall /></div>}
+        {canLive && <div className={onLive ? '' : 'pointer-events-none fixed -left-[10000px] top-0 w-[900px] opacity-0'} aria-hidden={!onLive} inert={!onLive}><LiveWall /></div>}
       </main>
       <footer className="border-t border-navy-800 px-6 py-3 text-[11px] text-slate-500">SMART CROWD AI · No facial recognition · Video is processed locally in your browser and is not uploaded or stored · Prototype for research & demonstration</footer>
     </div>

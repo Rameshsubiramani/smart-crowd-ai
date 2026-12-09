@@ -24,10 +24,10 @@ export default function Alerts() {
     </PageHeader>
     <ViewNote />
     <div className="card mb-4 flex flex-wrap gap-2">
-      <select className="input !w-40" value={st} onChange={(e) => setSt(e.target.value as typeof st)} data-testid="alert-status">{['active', 'acknowledged', 'resolved', 'all'].map((x) => <option key={x}>{x}</option>)}</select>
-      <select className="input !w-40" value={risk} onChange={(e) => setRisk(e.target.value)}><option>ALL</option>{RISKS.map((r) => <option key={r}>{r}</option>)}</select>
-      <select className="input !w-48" value={type} onChange={(e) => setType(e.target.value)}><option>ALL</option>{types.map((r) => <option key={r}>{r}</option>)}</select>
-      <select className="input !w-52" value={loc} onChange={(e) => setLoc(e.target.value)}><option value="ALL">All locations</option>{locs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
+      <select aria-label="Alert status" className="input !w-40" value={st} onChange={(e) => setSt(e.target.value as typeof st)} data-testid="alert-status">{['active', 'acknowledged', 'resolved', 'all'].map((x) => <option key={x}>{x}</option>)}</select>
+      <select aria-label="Risk level" className="input !w-40" value={risk} onChange={(e) => setRisk(e.target.value)}><option>ALL</option>{RISKS.map((r) => <option key={r}>{r}</option>)}</select>
+      <select aria-label="Alert type" className="input !w-48" value={type} onChange={(e) => setType(e.target.value)}><option>ALL</option>{types.map((r) => <option key={r}>{r}</option>)}</select>
+      <select aria-label="Location" className="input !w-52" value={loc} onChange={(e) => setLoc(e.target.value)}><option value="ALL">All locations</option>{locs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
       <span className="ml-auto self-center text-sm text-slate-400"><b className="text-white" data-testid="alert-count">{list.length}</b> alerts</span>
     </div>
     <div className="space-y-2" data-testid="alert-list">

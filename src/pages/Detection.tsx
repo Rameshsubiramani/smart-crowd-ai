@@ -50,7 +50,7 @@ export default function Detection() {
           <button className="btn-ghost" disabled={!img || !!busy} data-testid="det-bench" onClick={benchmark}><Gauge size={15} />Benchmark FPS</button>
           {busy && <span className="text-sm text-sky-300">{busy}</span>}
         </div>
-        <div className="relative overflow-hidden rounded-xl bg-black">{img ? <><img ref={imgRef} src={img} className="block w-full" alt="Input" /><canvas ref={cRef} className="pointer-events-none absolute inset-0 h-full w-full" /></> : <div className="flex aspect-video items-center justify-center text-slate-500">Upload an image or use a sample frame</div>}</div>
+        <div className="relative overflow-hidden rounded-xl bg-black">{img ? <><img ref={imgRef} src={img} className="block w-full" alt="Input" /><canvas ref={cRef} className="pointer-events-none absolute inset-0 h-full w-full" /></> : <div className="flex aspect-video items-center justify-center text-slate-400">Upload an image or use a sample frame</div>}</div>
       </div>
       <div className="space-y-4">
         <div className="card space-y-3">

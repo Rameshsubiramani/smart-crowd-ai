@@ -63,7 +63,7 @@ export default function Diversion() {
           {unverified.length > 0 && <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-sm"><b className="text-red-300">Unverified – never recommended:</b>{unverified.map((r) => <div key={r.id} className="text-slate-400">• {r.name} – {r.description}</div>)}</div>}
         </div>
         {isAdmin && <div className="card overflow-x-auto"><div className="card-title">Configured routes (admin)</div><table className="tbl"><thead><tr><th>Name</th><th>Type</th><th>Verified</th><th></th></tr></thead><tbody>{routes.map((r) => <tr key={r.id}><td>{r.name}</td><td>{r.kind}</td><td>{r.verified ? 'Yes' : 'No'}</td>
-          <td className="whitespace-nowrap"><button className="btn-ghost btn-xs" onClick={() => setEdit({ ...r })}>Edit</button> <button className="btn-ghost btn-xs" onClick={() => setState((x) => ({ routes: x.routes.filter((y) => y.id !== r.id) }))}><Trash2 size={12} /></button></td></tr>)}</tbody></table></div>}
+          <td className="whitespace-nowrap"><button className="btn-ghost btn-xs" onClick={() => setEdit({ ...r })}>Edit</button> <button className="btn-ghost btn-xs" onClick={() => setState((x) => ({ routes: x.routes.filter((y) => y.id !== r.id) }))} aria-label="Delete" title="Delete"><Trash2 size={12} /></button></td></tr>)}</tbody></table></div>}
       </div>}
     </div>
     {edit && <Modal title={edit.id ? 'Edit route' : 'Add route'} onClose={() => setEdit(null)}>

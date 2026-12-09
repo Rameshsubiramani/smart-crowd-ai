@@ -5,6 +5,7 @@ import { ramp } from '../lib/detector'
 import { ViewNote, ViewToggle, useView } from '../lib/view'
 import type { Measurement } from '../lib/types'
 
+const ink = (v: number) => { const [r, g, b] = ramp(Math.min(1, v)).map((c: number) => { const x = c / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }); const L = 0.2126 * r + 0.7152 * g + 0.0722 * b; return (L + 0.05) / 0.052 >= 1.05 / (L + 0.05) ? '#020618' : '#ffffff' }
 const color = (v: number) => { const [r, g, b] = ramp(Math.min(1, v)); return `rgb(${r | 0},${g | 0},${b | 0})` }
 export default function Heatmap() {
   const s = useStore((x) => x); const view = useView(); const sim = view === 'simulated'
@@ -28,7 +29,7 @@ export default function Heatmap() {
     <ViewNote />
     <div className="card mb-4"><div className="card-title">Consolidated location density {sim && <SimBadge />}</div>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-5" data-testid="loc-heat">{locs.map((l) => { const st = locationStatus(s, l.id, view)
-        return <div key={l.id} className="rounded-xl p-3 text-slate-950" style={{ background: st.reporting ? color(st.density / maxDen) : '#1b2e55' }}>
+        return <div key={l.id} className="rounded-xl p-3" style={{ background: st.reporting ? color(st.density / maxDen) : '#1b2e55', color: st.reporting ? ink(st.density / maxDen) : '#ffffff' }}>
           <div className="text-xs font-bold">{l.name}</div><div className="font-mono text-xl font-extrabold">{st.reporting ? st.density.toFixed(2) : '–'}</div><div className="text-[11px] font-semibold">p/m² · {st.reporting ? st.count : 0} people</div></div> })}</div>
       <div className="mt-3 flex items-center gap-2 text-xs text-slate-400">Low<div className="h-2 w-48 rounded" style={{ background: `linear-gradient(90deg, ${[0, .25, .5, .75, 1].map(color).join(',')})` }} />High (≥ {maxDen.toFixed(1)} p/m²)</div>
     </div>
@@ -37,7 +38,7 @@ export default function Heatmap() {
         const avg = h ? h.sum.map((v) => v / h.n) : []; const mx = Math.max(1, ...avg)
         return <div key={c.id} className="card" data-testid={`heat-${c.id}`}>
           <div className="mb-2 flex items-center gap-2"><div><div className="font-semibold text-white">{c.name}</div><div className="text-xs text-slate-500">{c.id} · {loc.name}</div></div><div className="ml-auto flex gap-1">{h && <RiskBadge risk={h.last.risk} />}{h && <SourceBadge source={h.last.source} />}</div></div>
-          {h ? <div className="grid gap-0.5 overflow-hidden rounded-lg" style={{ gridTemplateColumns: `repeat(${h.grid[1]}, 1fr)` }}>{avg.map((v, i) => <div key={i} className="flex aspect-[4/3] items-center justify-center font-mono text-[11px] font-bold text-slate-950" style={{ background: color(v / mx) }}>R{i + 1}<br />{v.toFixed(1)}</div>)}</div>
+          {h ? <div className="grid gap-0.5 overflow-hidden rounded-lg" style={{ gridTemplateColumns: `repeat(${h.grid[1]}, 1fr)` }}>{avg.map((v, i) => <div key={i} className="flex aspect-[4/3] items-center justify-center font-mono text-[11px] font-bold" style={{ background: color(v / mx), color: ink(v / mx) }}>R{i + 1}<br />{v.toFixed(1)}</div>)}</div>
             : <div className="flex aspect-[4/3] items-center justify-center rounded-lg border border-dashed border-navy-600 text-xs text-slate-500">No {view} region data in window</div>}
         </div> })}
     </div>

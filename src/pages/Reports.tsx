@@ -41,8 +41,8 @@ export default function Reports() {
     <ViewNote />
     <div className="card mb-4 flex flex-wrap gap-2">
       <div className="flex gap-1" data-testid="period">{(['hourly', 'daily', 'weekly', 'monthly'] as Period[]).map((p) => <button key={p} data-testid={`period-${p}`} className={`btn btn-xs ${period === p ? 'bg-accent text-white' : 'border border-navy-600'}`} onClick={() => setPeriod(p)}>{p}</button>)}</div>
-      <select className="input !w-44" value={range} onChange={(e) => setRange(+e.target.value)}>{ranges.map(([l], i) => <option key={l} value={i}>{l}</option>)}</select>
-      <select className="input !w-52" value={loc} onChange={(e) => setLoc(e.target.value)}><option value="ALL">All locations</option>{locs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
+      <select aria-label="Time range" className="input !w-44" value={range} onChange={(e) => setRange(+e.target.value)}>{ranges.map(([l], i) => <option key={l} value={i}>{l}</option>)}</select>
+      <select aria-label="Location" className="input !w-52" value={loc} onChange={(e) => setLoc(e.target.value)}><option value="ALL">All locations</option>{locs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
       <span className="ml-auto self-center text-sm text-slate-400">{rep.n.toLocaleString('en-IN')} measurements {sim && <SimBadge />}</span>
     </div>
     <div className="card mb-4"><div className="card-title">Peak crowd timings – hour-of-day profile</div><div className="h-56">{rep.hours.length ? <ResponsiveContainer><BarChart data={rep.hours}><CartesianGrid stroke="#1b2e55" strokeDasharray="3 3" /><XAxis dataKey="hour" tick={{ fill: '#94a3b8', fontSize: 10 }} /><YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} /><Tooltip contentStyle={{ background: '#0d1a33', border: '1px solid #26406f' }} /><Bar dataKey="avg_location_people" fill={sim ? '#d946ef' : '#3b82f6'} radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer> : <div className="flex h-full items-center justify-center text-sm text-slate-500">No data in range.</div>}</div></div>

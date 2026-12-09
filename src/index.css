@@ -10,7 +10,7 @@
   --color-navy-800: #12213f;
   --color-navy-700: #1b2e55;
   --color-navy-600: #26406f;
-  --color-accent: #3b82f6;
+  --color-accent: #2563eb;
   --color-accent-2: #38bdf8;
 }
 html, body, #root { min-height: 100%; }
@@ -21,10 +21,10 @@ body { @apply bg-navy-950 text-slate-200 antialiased; background-image: radial-g
 @utility card { @apply rounded-2xl border border-navy-700/70 bg-navy-900/80 p-4 shadow-[0_10px_30px_-15px_rgba(0,0,0,.6)] backdrop-blur; }
 @utility card-title { @apply mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-slate-400; }
 @utility btn { @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition active:scale-[.98] disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400; }
-@utility btn-primary { @apply btn bg-accent text-white shadow-lg shadow-blue-600/25 hover:bg-blue-500; }
+@utility btn-primary { @apply btn bg-accent text-white shadow-lg shadow-blue-600/25 hover:bg-blue-700; }
 @utility btn-ghost { @apply btn border border-navy-600 bg-navy-800/60 text-slate-200 hover:bg-navy-700; }
 @utility btn-danger { @apply btn bg-red-600 text-white hover:bg-red-500; }
-@utility btn-success { @apply btn bg-emerald-600 text-white hover:bg-emerald-500; }
+@utility btn-success { @apply btn bg-emerald-700 text-white hover:bg-emerald-600; }
 @utility btn-xs { @apply min-h-7 rounded-lg px-2 py-1 text-xs; }
 @utility input { @apply w-full min-h-9 rounded-xl border border-navy-600 bg-navy-850 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20; }
 @utility label { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400; }

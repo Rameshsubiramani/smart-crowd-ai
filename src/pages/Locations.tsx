@@ -27,7 +27,7 @@ export default function Locations() {
         <td className="text-xs">{l.address}<div className="font-mono text-slate-500">{l.lat.toFixed(4)}, {l.lng.toFixed(4)}</div></td><td className="font-mono">{l.capacity.toLocaleString('en-IN')}</td><td className="font-mono">{l.areaM2.toLocaleString('en-IN')}</td>
         <td>{s.cameras.filter((c) => c.locationId === l.id).length}</td><td className="font-mono">{st.reporting ? st.count : '–'} <SourceBadge source={st.source} /></td><td className="font-mono">{st.reporting ? st.density.toFixed(2) : '–'}</td><td className="font-mono">{st.reporting ? st.occupancyPct.toFixed(1) + '%' : '–'}</td>
         <td>{st.reporting ? <RiskBadge risk={st.risk} /> : '–'}</td>
-        <td className="whitespace-nowrap"><button className="btn-ghost btn-xs" data-testid={`edit-${l.id}`} onClick={() => setEdit({ ...l })}><Pencil size={12} /></button> <button className="btn-ghost btn-xs" onClick={() => del(l)} data-testid={`del-${l.id}`}><Trash2 size={12} /></button></td></tr> })}</tbody></table></div>
+        <td className="whitespace-nowrap"><button className="btn-ghost btn-xs" data-testid={`edit-${l.id}`} onClick={() => setEdit({ ...l })} aria-label={`Edit ${l.name}`} title="Edit"><Pencil size={12} /></button> <button className="btn-ghost btn-xs" onClick={() => del(l)} data-testid={`del-${l.id}`} aria-label={`Delete ${l.name}`} title="Delete"><Trash2 size={12} /></button></td></tr> })}</tbody></table></div>
     {edit && <Modal title={edit.id ? `Edit ${edit.id}` : 'Register location'} onClose={() => setEdit(null)}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Name"><input className="input" data-testid="loc-name" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
