@@ -9,9 +9,11 @@ const port = +(process.argv[2] || 4320)
 process.env.SCA_PROXY_SECRET ||= 'local-test-secret'
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webm': 'video/webm', '.jpg': 'image/jpeg', '.csv': 'text/csv', '.json': 'application/json', '.m3u8': 'application/vnd.apple.mpegurl', '.ts': 'video/mp2t', '.mp4': 'video/mp4' }
 // apply vercel.json response headers (CSP etc.) so local runs match production
-const vh = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url))).headers?.[0]?.headers || []
+const vj = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url))); const vrules = (vj.headers || []).map((r) => ({ re: new RegExp('^' + r.source + '$'), headers: r.headers }))
 http.createServer(async (req, res) => {
-  for (const h of vh) res.setHeader(h.key, h.value)
+  { const pn = req.url.split('?')[0]; for (const r of vrules) if (r.re.test(pn)) for (const h of r.headers) res.setHeader(h.key, h.value) }
+  if (req.url === '/fast') { res.statusCode = 302; res.setHeader('Location', '/fast/'); return res.end() }
+  if (req.url.startsWith('/fast/')) req.url = req.url.slice(5) // same as the vercel.json rewrite /fast/:path* -> /:path*
   const u = new URL(req.url, 'http://x')
   const m = u.pathname.match(/^\/api\/([a-z]+)$/)
   if (m && fs.existsSync(new URL(`../api/${m[1]}.js`, import.meta.url))) {

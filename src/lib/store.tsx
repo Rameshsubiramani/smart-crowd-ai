@@ -65,6 +65,8 @@ export async function loadState() {
   const settings: Settings = { ...defaultSettings, ...(saved.settings || {}), thresholds: { ...defaultSettings.thresholds, ...(saved.settings?.thresholds || {}) } }
   // v2 detector upgrade: move saved COCO-SSD settings to the new YOLO default once (the user can switch back in AI Human Detection).
   if ((settings.detectorVersion || 1) < 2) { settings.modelBase = defaultSettings.modelBase; settings.minConfidence = defaultSettings.minConfidence; settings.smoothCounts = true; settings.detectorVersion = 2 }
+  // v3: new "Auto" detector mode (adds sliced tiles for wide / far cameras by itself) becomes the default for everyone not using COCO-SSD on purpose.
+  if ((settings.detectorVersion || 1) < 3) { if (!/^(lite_)?mobilenet/.test(settings.modelBase)) settings.modelBase = 'auto'; settings.detectorVersion = 3 }
   let measurements: Measurement[] = []
   // IndexedDB can hang (private mode, blocked storage, a stuck upgrade in another tab) – never let it hold back the login page.
   try { const m = await Promise.race([idbGet('sca-measurements'), new Promise((r) => setTimeout(r, 3000))]); measurements = Array.isArray(m) ? (m as Measurement[]) : [] } catch { measurements = [] }
@@ -76,7 +78,7 @@ export async function loadState() {
   state = {
     users, locations: saved.locations || seedLocations,
     cameras: (saved.cameras || seedCameras).map((c) => ({ ...c, status: c.kind === 'ip' || c.kind === 'rtsp' ? (c.status === 'online' ? 'requires-backend' : c.status === 'error' ? 'error' : 'requires-backend') : 'idle' })),
-    measurements, alerts: saved.alerts || [], routes: saved.routes || seedRoutes, restrictions: saved.restrictions || [],
+    measurements, alerts: tidyAlerts(saved.alerts || []), routes: saved.routes || seedRoutes, restrictions: saved.restrictions || [],
     notifications: saved.notifications || [], logs: saved.logs || [], predictions: saved.predictions || [], research: saved.research || [],
     settings, sessionUserId, activeStreams: {}, backend: { status: 'off' },
   }
@@ -107,12 +109,38 @@ export const can = (page: PageKey, u = currentUser()) => !!u && ACCESS[page].inc
 /** Locations visible to the user: officers only see assigned locations (if any assigned). */
 export function visibleLocations(s: State = state) {
   const u = currentUser(s)
-  if (u?.role === 'officer' && u.assignedLocations.length) return s.locations.filter((l) => u.assignedLocations.includes(l.id))
+  if (u?.role === 'officer' && u.assignedLocations.length) return s.locations.filter((l) => u.assignedLocations.includes(l.id) || l.category === LINK_CATEGORY)
   return s.locations
 }
 
 // ---------- measurements ----------
 export const isReal = (src: Source) => src !== 'simulated'
+export const LINK_CATEGORY = 'Link source (user-added)'
+/** Defaults for a wide street / plaza webcam link: ~1 000 m² of ground in view, comfortable capacity 500 people (0.5 p/m²). Editable on the Live tile. */
+export const LINK_DEFAULTS = { areaM2: 1000, capacity: 500 }
+/** A link source gets its OWN zone (location + camera) – it must not borrow the area / capacity of a registered site such as Gopuram Gate. */
+export function createLinkZone(): string {
+  const n = state.cameras.filter((c) => c.kind === 'link').length + 1; const nn = String(n).padStart(2, '0')
+  let k = n; while (state.cameras.some((c) => c.id === `CAM-L${String(k).padStart(2, '0')}`)) k++
+  const id = String(k).padStart(2, '0'); const base = state.locations[0]
+  const loc: Location = { id: `LOC-L${id}`, name: `Link source ${nn}`, category: LINK_CATEGORY, address: 'Video / live link (edit zone name, area and capacity on the Live tile)', lat: (base?.lat ?? 11) + 0.003 * k, lng: (base?.lng ?? 77) + 0.003 * k, capacity: LINK_DEFAULTS.capacity, areaM2: LINK_DEFAULTS.areaM2, notes: 'Created automatically for a link source. Area and capacity are defaults for a wide street camera – set real values for accurate density.', createdAt: Date.now() }
+  const cam: Camera = { id: `CAM-L${id}`, locationId: loc.id, name: `Link source ${nn}`, kind: 'link', coverageM2: LINK_DEFAULTS.areaM2, status: 'idle', createdAt: Date.now(), autoNamed: true }
+  state = { ...state, locations: [...state.locations, loc], cameras: [...state.cameras, cam] }; scheduleSave(); emit(); return cam.id
+}
+/** User edit of a link zone from the Live tile. */
+export function editLinkZone(cameraId: string, v: { name?: string; areaM2?: number; capacity?: number }) {
+  const cam = state.cameras.find((c) => c.id === cameraId); if (!cam || cam.kind !== 'link') return
+  setState((s) => ({
+    cameras: s.cameras.map((c) => (c.id === cameraId ? { ...c, name: v.name ?? c.name, coverageM2: v.areaM2 && v.areaM2 > 0 ? v.areaM2 : c.coverageM2, autoNamed: v.name !== undefined ? false : c.autoNamed } : c)),
+    locations: s.locations.map((l) => (l.id === cam.locationId ? { ...l, name: v.name ?? l.name, areaM2: v.areaM2 && v.areaM2 > 0 ? v.areaM2 : l.areaM2, capacity: v.capacity && v.capacity > 0 ? v.capacity : l.capacity } : l)),
+  }))
+}
+/** Name a link zone after its platform / stream title, unless the user has already named it. */
+export function nameLinkZone(cameraId: string, name: string) {
+  const cam = state.cameras.find((c) => c.id === cameraId); if (!cam || cam.kind !== 'link' || !cam.autoNamed || !name.trim()) return
+  const nm = name.trim().slice(0, 60)
+  setState((s) => ({ cameras: s.cameras.map((c) => (c.id === cameraId ? { ...c, name: nm } : c)), locations: s.locations.map((l) => (l.id === cam.locationId ? { ...l, name: nm } : l)) }))
+}
 export function cameraCapacityShare(cam: Camera, loc: Location) { return Math.max(1, loc.capacity * Math.min(1, cam.coverageM2 / Math.max(1, loc.areaM2))) }
 
 export function addMeasurement(input: { cameraId: string; count: number; source: Source; ts?: number; regions?: number[]; grid?: [number, number]; fps?: number }, opts: { silent?: boolean } = {}) {
@@ -155,7 +183,20 @@ function pushAlert(m: Measurement, type: AlertType, description: string, risk: R
   const cd = state.settings.thresholds.cooldownSec * 1000
   if (state.alerts.some((a) => a.type === type && a.cameraId === m.cameraId && a.source === m.source && m.ts - a.ts < cd)) return
   const a: Alert = { id: uid('A-'), ts: m.ts, type, locationId: m.locationId, cameraId: m.cameraId, count: m.count, risk, description, action: recommendedAction[type], source: m.source, status: 'active' }
-  state = { ...state, alerts: [a, ...state.alerts].slice(0, 3000) }
+  state = { ...state, alerts: tidyAlerts([a, ...state.alerts], m.ts) }
+}
+/** Keep the alert list bounded: auto-resolve old alerts (simulated after 30 min, real after 12 h), keep at most 60 simulated and 500 alerts in total. */
+export const MAX_ALERTS = 500, MAX_SIM_ALERTS = 60, SIM_AUTORESOLVE_MS = 30 * 60e3, REAL_AUTORESOLVE_MS = 12 * 3600e3
+export function tidyAlerts(list: Alert[], now = Date.now()): Alert[] {
+  let sim = 0
+  const out: Alert[] = []
+  for (const a0 of list) { // newest first
+    let a = a0
+    if (a.status === 'active' && now - a.ts > (a.source === 'simulated' ? SIM_AUTORESOLVE_MS : REAL_AUTORESOLVE_MS)) a = { ...a, status: 'resolved', handledBy: 'auto', handledAt: now, note: a.note || 'Auto-resolved (old alert)' }
+    if (a.source === 'simulated' && ++sim > MAX_SIM_ALERTS) continue
+    out.push(a)
+  }
+  return out.slice(0, MAX_ALERTS)
 }
 export function evaluateAlerts(m: Measurement) {
   const t = state.settings.thresholds
@@ -192,6 +233,7 @@ export function simulatedCount(cam: Camera, loc: Location, ts: number) {
 export function simulateTick() {
   const ts = Date.now()
   for (const cam of state.cameras) {
+    if (cam.kind === 'link') continue // link zones only ever show real measurements
     if (Object.values(state.activeStreams).some((a) => a.cameraId === cam.id)) continue
     const loc = state.locations.find((l) => l.id === cam.locationId); if (!loc) continue
     const count = simulatedCount(cam, loc, ts); const { gridRows: R, gridCols: C } = state.settings
@@ -203,6 +245,7 @@ export function simulateTick() {
 export function seedSimulatedHistory(hours = 6, stepMin = 1) {
   const now = Date.now(); const out: Measurement[] = []
   for (const cam of state.cameras) {
+    if (cam.kind === 'link') continue
     const loc = state.locations.find((l) => l.id === cam.locationId); if (!loc) continue
     for (let t = now - hours * 3600e3; t < now - 30e3; t += stepMin * 60e3) {
       const count = simulatedCount(cam, loc, t); const density = count / Math.max(1, cam.coverageM2); const occ = (count / cameraCapacityShare(cam, loc)) * 100

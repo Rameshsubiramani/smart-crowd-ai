@@ -104,3 +104,42 @@ export async function yoloDetect(src: Src, S: number, minScore: number, tiles = 
   }
   return nms(all, 0.5)
 }
+
+/** State kept per video view by the "auto" mode. */
+export interface AutoCtx { wide?: boolean; hint?: boolean; frames?: number; S?: number; ms640?: number; mode?: string; tiles?: number; medianH?: number }
+const median = (a: number[]) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)] }
+export const AUTO_TILE_CONF = 0.2 // tile passes upscale far people, so a slightly higher bar than the full pass keeps the extra boxes real
+export const WIDE_MEDIAN_H = 0.14 // median person height (fraction of frame height) below which a scene counts as "far / wide"
+export const WIDE_DENSE_N = 10 // …or at least this many people on a frame ≥ 800 px wide
+/** Auto mode: one full-frame pass (adaptive 960→640 when the device is slow). When the people are small (far / wide / high-angle cameras such as
+ *  Times Square, EarthCam, Skyline) or the scene is dense, sliced tiles are added on top and merged, so far-away people are not missed. */
+export async function yoloAuto(src: Src, minScore: number, ctx: AutoCtx): Promise<Det[]> {
+  const [W, H] = srcSize(src); if (!W || !H) return []
+  ctx.frames = (ctx.frames || 0) + 1; ctx.S ||= 960
+  const t0 = performance.now(); const full = await pass(src, ctx.S, 0, 0, W, H, minScore)
+  const ms = performance.now() - t0; const ms640 = ms * (640 / ctx.S) ** 2; ctx.ms640 = ctx.ms640 ? ctx.ms640 * 0.6 + ms640 * 0.4 : ms640
+  let dets = nms(full, 0.5)
+  const solid = dets.filter((d) => d.score >= 0.3); const mh = solid.length >= 3 ? median(solid.map((d) => d.h / H)) : 1; ctx.medianH = mh
+  const looksWide = W >= 800 && ((solid.length >= 3 && mh < WIDE_MEDIAN_H) || dets.length >= WIDE_DENSE_N)
+  if (ctx.wide === undefined) ctx.wide = !!ctx.hint || looksWide
+  else if (ctx.frames % 6 === 0) ctx.wide = !!ctx.hint || looksWide || (ctx.wide && solid.length >= 3 && mh < 0.2) // sticky: tiles lower the median, so only leave when people are clearly large
+  if (W < 800) ctx.wide = false
+  // adaptive input size: slow CPUs (no WebGPU, one WASM thread) drop to 640 for the full pass
+  const per640 = ctx.ms640 || 400
+  if (ctx.S === 960 && per640 > 1100) ctx.S = 640; else if (ctx.S === 640 && per640 < 450) ctx.S = 960
+  ctx.mode = 'single-pass'; ctx.tiles = 0
+  if (ctx.wide) {
+    // 2×2 tiles for 1280-wide sources, 3×3 for 1920; fewer when one 640 pass is slow (time budget ≈ 9 s per frame)
+    let n = Math.max(2, Math.min(3, Math.round(W / 560))); while (n > 2 && (1 + n * n) * per640 > 9000) n--
+    const ov = 0.2, tw = Math.floor(W / (n - (n - 1) * ov)), th = Math.floor(H / (n - (n - 1) * ov)); const tc = Math.max(minScore, AUTO_TILE_CONF)
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const x0 = Math.floor(j * tw * (1 - ov)), y0 = Math.floor(i * th * (1 - ov)), cw = Math.min(tw, W - x0), ch = Math.min(th, H - y0)
+      for (const b of await pass(src, 640, x0, y0, cw, ch, tc)) {
+        const cut = (b.x < x0 + 2 && x0 > 0) || (b.y < y0 + 2 && y0 > 0) || (b.x + b.w > x0 + cw - 2 && x0 + cw < W) || (b.y + b.h > y0 + ch - 2 && y0 + ch < H)
+        if (!cut) dets.push(b)
+      }
+    }
+    dets = nms(dets, 0.5); ctx.mode = 'wide-area tiles'; ctx.tiles = n
+  }
+  return dets
+}

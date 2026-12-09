@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { actor, cameraDisconnected, getState, log, setState } from './store'
+import { actor, cameraDisconnected, createLinkZone, getState, log, setState } from './store'
 import { backendFetch } from './backend'
 import { listenForPhone, newPairCode } from './phone'
 import type { MediaConnection } from 'peerjs'
@@ -15,7 +15,7 @@ let n = 0
 export function addTile(kind: Tile['kind'] = 'webcam', cameraId?: string) {
   const cams = getState().cameras
   const used = new Set(tiles.map((t) => t.cameraId))
-  const cam = cameraId || (kind === 'link' ? cams.find((c) => c.kind === 'link' && !used.has(c.id))?.id : undefined) || cams.find((c) => (kind === 'backend' ? c.kind === 'ip' || c.kind === 'rtsp' : c.kind !== 'ip' && c.kind !== 'rtsp') && !used.has(c.id))?.id || cams[0]?.id || ''
+  const cam = cameraId || (kind === 'link' ? (cams.find((c) => c.kind === 'link' && !used.has(c.id))?.id || createLinkZone()) : undefined) || cams.find((c) => (kind === 'backend' ? c.kind === 'ip' || c.kind === 'rtsp' : c.kind !== 'ip' && c.kind !== 'rtsp') && !used.has(c.id))?.id || cams[0]?.id || ''
   const t: Tile = { id: `T${++n}`, kind, cameraId: cam, running: false, label: kind === 'sample' ? 'Sample video feed' : kind === 'backend' ? 'IP / RTSP (backend)' : kind === 'phone' ? 'Phone camera' : kind === 'link' ? 'Video / Live link' : 'Webcam' }
   if (kind === 'link') t.linkUrl = cams.find((c) => c.id === cam)?.kind === 'link' ? cams.find((c) => c.id === cam)?.streamUrl || '' : ''
   tiles = [...tiles, t]; emit()

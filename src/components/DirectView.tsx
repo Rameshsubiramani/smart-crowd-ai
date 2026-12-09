@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CountSmoother, Tracker, detectPersons, loadDetector, regionCounts } from '../lib/detector'
+import { CountSmoother, Tracker, detectPersons, loadDetector, regionCounts, type AutoCtx } from '../lib/detector'
 import { addMeasurement, getState, useStore } from '../lib/store'
 import { DetectorView, type FrameStats } from './DetectorView'
 
@@ -25,14 +25,14 @@ export function DirectView({ url, running, cameraId, onStats, testid, source = '
   useEffect(() => { if (!snap || !running) return; const i = setInterval(() => setTick((t) => t + 1), refreshMs); return () => clearInterval(i) }, [snap, running, refreshMs])
   useEffect(() => {
     if (video || !running || !cors) return
-    let alive = true; const tracker = new Tracker(); const smoother = new CountSmoother(); let last = 0, lastT = performance.now(), fps = 0, frames = 0
+    let alive = true; const actx: AutoCtx = {}; const tracker = new Tracker(); const smoother = new CountSmoother(); let last = 0, lastT = performance.now(), fps = 0, frames = 0
     loadDetector(getState().settings.modelBase).catch((e) => setErr('Model error: ' + String(e?.message || e)))
     const loop = async () => {
       if (!alive) return
       const im = img.current, c = cv.current; const st = getState().settings
       if (runRef.current && im && c && im.complete && im.naturalWidth) {
         try {
-          const t0 = performance.now(); const dets = await detectPersons(im, st.minConfidence); const t1 = performance.now()
+          const t0 = performance.now(); const dets = await detectPersons(im, st.minConfidence, undefined, actx); const t1 = performance.now()
           fps = fps ? fps * 0.8 + (1000 / (t1 - lastT)) * 0.2 : 1000 / (t1 - lastT); lastT = t1; frames++
           const W = im.naturalWidth, H = im.naturalHeight; const tracks = tracker.update(dets); const regions = regionCounts(dets, W, H, st.gridRows, st.gridCols)
           c.width = W; c.height = H; const ctx = c.getContext('2d')!; ctx.clearRect(0, 0, W, H); ctx.lineWidth = Math.max(2, W / 320); ctx.font = `bold ${Math.max(11, H / 34)}px monospace`

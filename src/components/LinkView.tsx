@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AppWindow, ExternalLink, MonitorUp } from 'lucide-react'
 import { DetectorView, type FrameStats } from './DetectorView'
 import { DirectView } from './DirectView'
-import { getState } from '../lib/store'
+import { getState, nameLinkZone } from '../lib/store'
 
 export type LinkKind = 'youtube' | 'hls' | 'file' | 'other'
 export function youtubeId(raw: string): string | null {
@@ -30,9 +30,11 @@ class ResolverMissing extends Error {}
 // Only relays that send CORS headers to browsers (checked 7 Dec 2026); the others refused or timed out and only caused console errors.
 const RELAYS = ['yt.chocolatemoo53.com']
 /** Stream height to request: single-pass detection is fine at 360p; YOLO 960 benefits from 720p, tiled mode (small/far people) from 1080p. */
-const wantHeight = () => { const k = getState().settings.modelBase; return k === 'yolo-640-tiled' ? 1080 : k === 'yolo-960' ? 720 : 360 }
+const wantHeight = (url = '') => { const k = getState().settings.modelBase; return k === 'yolo-640-tiled' ? 1080 : k === 'auto' ? (youtubeId(url) ? 720 : 1080) : k === 'yolo-960' ? 720 : 360 }
+/** Wide / far cameras (plazas, crossings, street webcams): the detector starts in wide-area mode for these. */
+export const looksLikeWideCam = (s: string) => /earthcam|skylinewebcams|webcam|livecam|ipcamlive|camstreamer|worldcam|cctv|traffic|times.?square|crossing|plaza|piazza|square|street|shibuya|abbey.?road|promenade|beach|harbou?r/i.test(s)
 async function browserRelay(id: string): Promise<{ src: string; host: string } | null> {
-  const W = wantHeight()
+  const W = wantHeight('https://youtu.be/' + id)
   const one = async (h: string) => {
     const r = await fetch(`https://${h}/api/v1/videos/${id}`, { signal: AbortSignal.timeout(9000) }); const j = await r.json()
     if (!j.hlsUrl) throw new Error('no hls'); const m = new URL(j.hlsUrl, `https://${h}/`); m.searchParams.set('local', 'true')
@@ -46,7 +48,7 @@ async function browserRelay(id: string): Promise<{ src: string; host: string } |
   return new Promise((res) => { let n = RELAYS.length; for (const h of RELAYS) one(h).then(res, () => { if (--n === 0) res(null) }) })
 }
 async function resolve(url: string): Promise<Resolved | Unresolved> {
-  const r = await fetch('./api/resolve?url=' + encodeURIComponent(url) + '&q=' + wantHeight(), { signal: AbortSignal.timeout(28000) })
+  const r = await fetch('./api/resolve?url=' + encodeURIComponent(url) + '&q=' + wantHeight(url), { signal: AbortSignal.timeout(28000) })
   const ct = r.headers.get('content-type') || ''
   if (!ct.includes('json')) { if (r.status === 404) throw new ResolverMissing('the stream resolver is not available on this server'); throw new Error('the link server is temporarily unavailable (HTTP ' + r.status + ') – try again shortly') }
   return r.json()
@@ -67,6 +69,7 @@ const ytEmbed = (id: string) => `https://www.youtube-nocookie.com/embed/${id}?au
  *  “Analyze this tab/window” (screen capture), so detection works for any link that can be shown on screen. */
 export function LinkView({ url, running, cameraId, onStats, onStatus, testid }: { url: string; running: boolean; cameraId: string; onStats?: (s: FrameStats) => void; onStatus?: (s: LinkStatus) => void; testid?: string }) {
   const [player, setPlayer] = useState<Player>(null); const [status, setStatusS] = useState<LinkStatus>({ state: 'idle', text: '' }); const [title, setTitle] = useState(''); const [via, setVia] = useState('')
+  const wide = looksLikeWideCam(url + ' ' + title)
   const snapshotRef = useRef<Player>(null); const runRef = useRef(running); runRef.current = running
   const lastFrame = useRef(0); const embedBox = useRef<HTMLDivElement>(null); const fallback = useRef<Fallback>({ embed: null, reason: '' })
   const setStatus = (s: LinkStatus) => { setStatusS(s); onStatus?.(s) }
@@ -76,7 +79,7 @@ export function LinkView({ url, running, cameraId, onStats, onStatus, testid }: 
     setStatus({ state: 'view-only', text: `View only – ${f.reason}. ${f.embed ? 'Use “Analyze this tab” to run the AI on the player below.' : 'Open the link in a window and use “Analyze that window”.'}` })
   }
   const useResolved = (j: Resolved) => {
-    setTitle(j.title || ''); setVia(j.via || ''); fallback.current = { embed: fixEmbed(j.embed), reason: 'the stream could not be played for analysis' }
+    setTitle(j.title || ''); if (j.title && cameraId) nameLinkZone(cameraId, j.title); setVia(j.via || ''); fallback.current = { embed: fixEmbed(j.embed), reason: 'the stream could not be played for analysis' }
     if (j.type === 'snapshot') {
       const snapP: Player = { mode: 'direct-img', url: j.src, snapshotMs: j.refreshMs || 15000 }; snapshotRef.current = snapP
       setPlayer(snapP); setStatus({ state: 'loading', text: 'Snapshot mode – loading YouTube’s live still image… (trying a full-video relay from this browser)' })
@@ -148,8 +151,8 @@ export function LinkView({ url, running, cameraId, onStats, onStatus, testid }: 
       <span className="min-w-0 flex-1 break-words text-slate-400 sm:truncate" data-testid={T('status')} title={status.text}>{status.text}</span>{title && <span className="max-w-[40%] truncate text-slate-500" title={title}>{title}</span>}</div>
     {via && running && <div className="mb-1 text-[11px] text-slate-500" data-testid={T('via')}>Source: {via}</div>}
     {!running ? <div className="flex aspect-video items-center justify-center rounded-xl border border-dashed border-navy-600 bg-navy-950 p-4 text-center text-sm text-slate-500">Paste a link above and press “Play &amp; analyze”.</div>
-      : player?.mode === 'hls' ? <DetectorView key={player.src} testid={T('det')} hlsSrc={player.src} running={running} cameraId={cameraId} source="stream" onStats={stats} onMediaError={mediaErr} onDetectError={detErr} />
-      : player?.mode === 'file' ? <DetectorView key={player.src} testid={T('det')} src={player.src} loop running={running} cameraId={cameraId} source="stream" onStats={stats} onMediaError={mediaErr} onDetectError={detErr} />
+      : player?.mode === 'hls' ? <DetectorView key={player.src} testid={T('det')} wideHint={wide} hlsSrc={player.src} running={running} cameraId={cameraId} source="stream" onStats={stats} onMediaError={mediaErr} onDetectError={detErr} />
+      : player?.mode === 'file' ? <DetectorView key={player.src} testid={T('det')} wideHint={wide} src={player.src} loop running={running} cameraId={cameraId} source="stream" onStats={stats} onMediaError={mediaErr} onDetectError={detErr} />
       : player?.mode === 'direct-img' && player.snapshotMs ? <div className="space-y-2">
           {fallback.current.embed && <div ref={embedBox} className="relative overflow-hidden rounded-xl bg-black"><iframe data-testid={T('embed')} className="aspect-video w-full" src={fallback.current.embed} title="Live video (view)" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" /></div>}
           <DirectView source="stream" testid={T('direct')} url={player.url} running={running} cameraId={cameraId} onStats={stats} refreshMs={player.snapshotMs} badge={`SNAPSHOT MODE · polled every ${Math.round(player.snapshotMs / 1000)} s · YouTube updates the still every few min`} />
@@ -159,7 +162,7 @@ export function LinkView({ url, running, cameraId, onStats, onStatus, testid }: 
       : fb ? <div className="space-y-2">
           {fb.embed ? <div ref={embedBox} className="relative overflow-hidden rounded-xl bg-black"><iframe data-testid={T('embed')} className="aspect-video w-full" src={fb.embed} title="Embedded video player" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" /></div>
             : player?.mode !== 'capture' && <div className="flex aspect-video flex-col items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-black p-4 text-center text-sm text-amber-200" data-testid={T('no-embed')}>This site can’t be shown inside the dashboard (it blocks embedding or needs a login).<button className="btn-ghost btn-xs" data-testid={T('open')} onClick={openWindow}><ExternalLink size={13} />Open link in a new window</button></div>}
-          {player?.mode === 'capture' ? <DetectorView testid={T('cap')} stream={player.stream} running={running} cameraId={cameraId} source="stream" onStats={stats} />
+          {player?.mode === 'capture' ? <DetectorView testid={T('cap')} wideHint={wide} stream={player.stream} running={running} cameraId={cameraId} source="stream" onStats={stats} />
             : <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100"><b>Why view only:</b> {fb.reason}. {fb.embed ? 'An embedded player is cross-origin, so its pixels can’t be read directly – screen capture solves that.' : 'Open it in its own window (sign in there if the site needs it), start the video, then share that window.'}
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {fb.embed && <button className="btn-primary btn-xs" data-testid={T('capture')} onClick={() => capture('tab')}><MonitorUp size={13} />Analyze this tab</button>}

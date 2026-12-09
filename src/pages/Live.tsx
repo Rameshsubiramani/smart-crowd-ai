@@ -7,9 +7,10 @@ import { phoneUrl } from '../lib/phone'
 import { DetectorView, type FrameStats } from '../components/DetectorView'
 import { Notice, PageHeader, RiskBadge } from '../components/ui'
 import { addTile, listVideoDevices, newPhoneCode, removeTile, setDirect, setTileLink, setFacing, setTileCamera, setTileDevice, startTile, stopAll, stopTile, switchTile, useTiles, type Tile } from '../lib/live'
-import { cameraCapacityShare, useStore, visibleLocations } from '../lib/store'
+import { cameraCapacityShare, editLinkZone, useStore, visibleLocations } from '../lib/store'
 import { classify } from '../lib/risk'
 import { mjpegUrl } from '../lib/backend'
+import { backendName } from '../lib/detector'
 
 export default function LiveWall() {
   const tiles = useTiles()
@@ -33,10 +34,39 @@ export default function LiveWall() {
       <div className="font-semibold text-amber-200">Camera permission & privacy</div>
       <p className="mt-1 text-sm text-slate-300">Starting a camera asks your browser for permission. Frames are analysed locally on this device for <b>person detection only</b> (no facial recognition, no identity) and are <b>not uploaded or recorded</b>. Only aggregate counts are stored. Use only cameras you are authorised to monitor.</p>
       <button className="btn-primary mt-3" data-testid="consent-accept" onClick={() => { sessionStorage.setItem('sca-cam-consent', '1'); setConsent(true) }}>I understand – enable camera controls</button></div>}
+    <SpeedBar />
     <Notice>Detected cameras on this device: <b data-testid="device-count">{devices.length}</b>{devices.length === 0 && ' (labels appear after permission is granted)'}. Several tiles can run at once if your device has several cameras; a single webcam can only be opened by one tile in most browsers. <b>Mobile camera:</b> open this site on the phone and pick “Mobile rear camera”, or use <b>Add Phone Camera (QR)</b> to stream a phone’s camera into this computer’s dashboard. The sample feed runs the same real AI on a recorded pedestrian clip (OpenCV sample, labelled as such).</Notice>
     <div className="mt-4 grid gap-4 xl:grid-cols-2" data-testid="tiles">
       {tiles.map((t) => <TileCard key={t.id} t={t} devices={devices} consent={consent} onConsent={() => { sessionStorage.setItem('sca-cam-consent', '1'); setConsent(true) }} onRefresh={refresh} />)}
     </div>
+  </div>
+}
+
+/** Detection speed: Firefox / Safari have no WebGPU, so the CPU (WebAssembly) path is used. Multi-threading needs cross-origin isolation (COOP/COEP), which
+ *  blocks third-party embed players, so it is offered as a separate "fast mode" page (/fast/) instead of being forced on every page. */
+function SpeedBar() {
+  const isolated = typeof self !== 'undefined' && self.crossOriginIsolated
+  const gpu = !!(navigator as unknown as { gpu?: unknown }).gpu
+  const canOffer = !isolated && !gpu && /Firefox\/|Chrome\//.test(navigator.userAgent) && window.isSecureContext
+  const base = location.pathname.replace(/fast\/?$/, '')
+  if (!isolated && !canOffer) return null
+  return <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-violet-500/30 bg-violet-950/30 px-3 py-2 text-xs text-violet-100" data-testid="speed-bar">
+    {isolated
+      ? <><b>Fast mode</b> – multi-threaded detection ({navigator.hardwareConcurrency ? Math.min(4, navigator.hardwareConcurrency) : 2} threads{backendName ? ', ' + backendName : ''}). Embedded players (YouTube/Vimeo/… shown only when a link can’t be analysed directly) are blocked by the browser in this mode.
+        <button className="btn-ghost btn-xs ml-auto" data-testid="fast-off" onClick={() => { location.href = base + location.hash }}>Back to normal mode</button></>
+      : <><b>Faster detection:</b> this browser has no WebGPU, so detection runs on one CPU thread. Fast mode uses up to 4 threads (about 2–3× faster) – or use Chrome / Edge with WebGPU.
+        <button className="btn-primary btn-xs ml-auto" data-testid="fast-on" onClick={() => { location.href = base + 'fast/' + location.hash }}>Switch to fast mode</button></>}
+  </div>
+}
+
+/** Zone of a link source: its own name, ground area and capacity (defaults for a wide street camera). Density = people now ÷ area. */
+function ZoneEditor({ camId, name, area, capacity, tid }: { camId: string; name: string; area: number; capacity: number; tid: string }) {
+  const [n, setN] = useState(name), [a, setA] = useState(String(area)), [c, setC] = useState(String(capacity))
+  useEffect(() => setN(name), [name]); useEffect(() => setA(String(area)), [area]); useEffect(() => setC(String(capacity)), [capacity])
+  return <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid={`zone-${tid}`}>
+    <label className="col-span-2 text-[11px] text-slate-400">Zone name<input className="input mt-0.5 !text-xs" data-testid={`zone-name-${tid}`} value={n} onChange={(e) => setN(e.target.value)} onBlur={() => n.trim() && editLinkZone(camId, { name: n.trim() })} /></label>
+    <label className="text-[11px] text-slate-400">Area in view (m²)<input className="input mt-0.5 !text-xs" type="number" min={1} data-testid={`zone-area-${tid}`} value={a} onChange={(e) => setA(e.target.value)} onBlur={() => editLinkZone(camId, { areaM2: +a })} /></label>
+    <label className="text-[11px] text-slate-400">Capacity (people)<input className="input mt-0.5 !text-xs" type="number" min={1} data-testid={`zone-cap-${tid}`} value={c} onChange={(e) => setC(e.target.value)} onBlur={() => editLinkZone(camId, { capacity: +c })} /></label>
   </div>
 }
 
@@ -68,6 +98,7 @@ function TileCard({ t, devices, consent, onConsent, onRefresh }: { t: Tile; devi
         {devices.filter((d) => d.deviceId).map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${i + 1}`}</option>)}</select>}
     </div>
     {t.kind === 'link' && <LinkInput t={t} />}
+    {t.kind === 'link' && cam?.kind === 'link' && loc && <ZoneEditor camId={cam.id} name={cam.name} area={cam.coverageM2} capacity={loc.capacity} tid={t.id} />}
     {t.kind === 'link' ? <LinkView testid={`link-${t.id}`} url={t.linkUrl || ''} running={t.running} cameraId={t.cameraId} onStats={setStats} />
     : t.kind === 'backend' ? (
       backend.status === 'connected' && cam?.backendStreamId && t.running && !t.direct
@@ -97,9 +128,9 @@ function TileCard({ t, devices, consent, onConsent, onRefresh }: { t: Tile; devi
         : <button className="btn-danger" data-testid={`stop-${t.id}`} onClick={() => { stopTile(t.id); if (t.kind === 'sample') document.querySelector<HTMLVideoElement>(`[data-testid="det-${t.id}-video"]`)?.pause() }}><Square size={14} />Stop Camera</button>}
       {t.kind === 'webcam' && <button className="btn-ghost" data-testid={`switch-${t.id}`} onClick={() => switchTile(t.id)}><SwitchCamera size={14} />Switch Camera</button>}
       {stats && t.running && <div className="ml-auto grid grid-cols-4 gap-3 text-center font-mono text-xs">
-        <div><div className="text-slate-500">PEOPLE</div><div className="text-lg font-bold text-white">{stats.count}</div></div>
-        <div><div className="text-slate-500">TRACK IDs</div><div className="text-lg font-bold text-white">{stats.uniqueIds}</div></div>
-        <div><div className="text-slate-500">DENSITY</div><div className="text-lg font-bold text-white">{den.toFixed(2)}</div></div>
+        <div title="People detected on the current frame (= boxes drawn)"><div className="text-slate-500">PEOPLE NOW</div><div className="text-lg font-bold text-white">{stats.count}</div></div>
+        <div title="Cumulative number of different track IDs handed out since Start – it only grows, it is NOT the number of people now"><div className="text-slate-500">UNIQUE TRACKED</div><div className="text-lg font-bold text-white">{stats.uniqueIds}</div></div>
+        <div title="People now ÷ coverage area of this camera zone (people per m²)"><div className="text-slate-500">DENSITY p/m²</div><div className="text-lg font-bold text-white">{den.toFixed(2)}</div></div>
         <div><div className="text-slate-500">FPS</div><div className="text-lg font-bold text-white">{stats.fps.toFixed(1)}</div></div></div>}
     </div>
     {cam && <div className="mt-2 text-[11px] text-slate-500"><Camera size={11} className="inline" /> {cam.name} · coverage {cam.coverageM2} m² · zone capacity ≈ {loc ? Math.round(cameraCapacityShare(cam, loc)) : '–'} · samples saved every few seconds as <b>real</b> measurements</div>}

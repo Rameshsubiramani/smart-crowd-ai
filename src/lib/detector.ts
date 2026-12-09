@@ -1,5 +1,7 @@
 // Real in-browser person detection with TensorFlow.js COCO-SSD (person class only). No face recognition is performed.
 import type { ObjectDetection } from '@tensorflow-models/coco-ssd'
+import type { AutoCtx } from './yolo'
+export type { AutoCtx }
 
 export interface Det { x: number; y: number; w: number; h: number; score: number }
 export interface Track extends Det { id: number; age: number; missed: number; trail: [number, number][] }
@@ -10,9 +12,10 @@ let loadedBase = ''
 export let backendName = ''
 export const modelInfo = { name: '', loadMs: 0 }
 
-export type ModelKey = 'yolo-640' | 'yolo-960' | 'yolo-640-tiled' | 'lite_mobilenet_v2' | 'mobilenet_v2'
+export type ModelKey = 'auto' | 'yolo-640' | 'yolo-960' | 'yolo-640-tiled' | 'lite_mobilenet_v2' | 'mobilenet_v2'
 /** Model choices. `conf` = recommended confidence threshold, tuned on the dev split (MOT17-09) only. */
 export const MODELS: Record<ModelKey, { label: string; size?: number; tiles?: number; conf: number; yolo: boolean }> = {
+  'auto': { label: 'Auto (default) – YOLOv8n; adds sliced tiles automatically for wide / far / high-angle cameras', size: 960, tiles: -2, conf: 0.15, yolo: true },
   // Thresholds tuned on MOT17-09/04/02 + OpenCV vtest frames (leave-one-sequence-out picked 0.1–0.2 for YOLO single-pass).
   'yolo-960': { label: 'YOLOv8n 960 – most accurate (default, ~1.3 FPS on a laptop CPU)', size: 960, conf: 0.15, yolo: true },
   'yolo-640': { label: 'YOLOv8n 640 – faster (~2.5 FPS on CPU)', size: 640, conf: 0.15, yolo: true },
@@ -20,7 +23,7 @@ export const MODELS: Record<ModelKey, { label: string; size?: number; tiles?: nu
   'lite_mobilenet_v2': { label: 'COCO-SSD lite – old model, fastest, low-end fallback', conf: 0.4, yolo: false },
   'mobilenet_v2': { label: 'COCO-SSD MobileNetV2 – old model (fallback)', conf: 0.4, yolo: false },
 }
-export const DEFAULT_MODEL: ModelKey = 'yolo-960'
+export const DEFAULT_MODEL: ModelKey = 'auto'
 let active: ModelKey = DEFAULT_MODEL
 const norm = (k: string): ModelKey => (k in MODELS ? (k as ModelKey) : DEFAULT_MODEL)
 
@@ -47,7 +50,7 @@ export async function loadDetector(key: string = DEFAULT_MODEL): Promise<void> {
   if (!m.yolo) { await loadCoco(k as 'lite_mobilenet_v2' | 'mobilenet_v2'); return }
   try {
     const y = await import('./yolo'); await y.loadYolo()
-    backendName = y.yoloInfo.provider === 'webgpu' ? 'webgpu' : `wasm-cpu×${y.yoloInfo.threads}`; modelInfo.name = 'YOLOv8n ' + m.size + (m.tiles ? ' + sliced tiles' : ''); modelInfo.loadMs = y.yoloInfo.loadMs
+    backendName = y.yoloInfo.provider === 'webgpu' ? 'webgpu' : `wasm-cpu×${y.yoloInfo.threads}`; modelInfo.name = 'YOLOv8n ' + m.size + (m.tiles === -2 ? ' (auto tiles)' : m.tiles ? ' + sliced tiles' : ''); modelInfo.loadMs = y.yoloInfo.loadMs
   } catch (e) {
     console.warn('YOLO unavailable, falling back to COCO-SSD lite', e); active = 'lite_mobilenet_v2'; await loadCoco('lite_mobilenet_v2'); if (!modelInfo.name.includes('fallback')) modelInfo.name += ' (fallback – YOLO failed to load)'
   }
@@ -56,9 +59,9 @@ export const detectorReady = () => (MODELS[active].yolo ? !!modelInfo.name : !!m
 export const activeModel = () => active
 
 /** Person detections. `key` defaults to the last loaded model. */
-export async function detectPersons(input: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement, minScore = 0.4, key?: string): Promise<Det[]> {
+export async function detectPersons(input: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement, minScore = 0.4, key?: string, ctx?: AutoCtx): Promise<Det[]> {
   const k = key ? norm(key) : active; const m = MODELS[k]
-  if (m.yolo && MODELS[active].yolo) { const y = await import('./yolo'); return y.yoloDetect(input, m.size!, minScore, m.tiles || 0) }
+  if (m.yolo && MODELS[active].yolo) { const y = await import('./yolo'); return m.tiles === -2 ? y.yoloAuto(input, minScore, ctx || {}) : y.yoloDetect(input, m.size!, minScore, m.tiles || 0) }
   const c = model || (await loadCoco('lite_mobilenet_v2'))
   const preds = await c.detect(input, 100, minScore)
   return preds.filter((p) => p.class === 'person').map((p) => ({ x: p.bbox[0], y: p.bbox[1], w: p.bbox[2], h: p.bbox[3], score: p.score }))
@@ -103,12 +106,15 @@ export class Tracker {
   }
 }
 
-/** Temporal count smoothing: median of the last 3 per-frame counts. Measured on 120 consecutive MOT17 frames (10 fps):
- *  same count error as the raw count, about half the frame-to-frame jitter. (Re-adding briefly-missed tracks was tested too –
- *  it helped crowded under-counted scenes but hurt others, so it is not used.) */
+/** Count shown to the user. It must match the boxes drawn on the current frame, so it is never a median over old frames.
+ *  When frames arrive quickly (≥ 2 per second) a mean of the last 3 frames removes flicker; on slow sources (wide-area tiles, CPU-only browsers)
+ *  every frame is far apart in time, so the count is simply what is detected on the current frame. */
 export class CountSmoother {
-  private h: number[] = []
-  push(n: number) { this.h.push(n); if (this.h.length > 3) this.h.shift(); const s = [...this.h].sort((a, b) => a - b); return s.length === 2 ? Math.round((s[0] + s[1]) / 2) : s[Math.floor(s.length / 2)] }
+  private h: { n: number; t: number }[] = []
+  push(n: number, now = performance.now()) {
+    this.h = this.h.filter((x) => now - x.t <= 1500); this.h.push({ n, t: now }); if (this.h.length > 3) this.h.shift()
+    return this.h.length < 2 ? n : Math.round(this.h.reduce((a, x) => a + x.n, 0) / this.h.length)
+  }
 }
 
 /** Count people per grid cell using each person's foot point (bottom-centre of the box). */

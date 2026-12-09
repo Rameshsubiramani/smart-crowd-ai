@@ -52,7 +52,7 @@ export default function Layout() {
         {NAV.filter((n) => can(n.key, user || undefined)).map((n) => (
           <NavLink key={n.key} to={n.to} data-testid={`nav-${n.key}`} className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-accent/20 text-white ring-1 ring-accent/40' : 'text-slate-400 hover:bg-navy-800 hover:text-slate-100'}`}>
             {n.icon}<span>{n.label}</span>
-            {n.key === 'alerts' && activeAlerts > 0 && <span className="ml-auto rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{activeAlerts}</span>}
+            {n.key === 'alerts' && activeAlerts > 0 && <span className="ml-auto rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{activeAlerts > 99 ? '99+' : activeAlerts}</span>}
             {n.key === 'live' && active > 0 && <span className="ml-auto h-2 w-2 rounded-full bg-red-500 blink" />}
           </NavLink>))}
       </nav>

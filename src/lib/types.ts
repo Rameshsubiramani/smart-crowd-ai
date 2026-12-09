@@ -22,6 +22,8 @@ export interface Camera {
   deviceLabel?: string
   status: 'online' | 'offline' | 'idle' | 'requires-backend' | 'error'
   lastSeen?: number; createdAt: number
+  /** Link zones: name was generated (not typed by the user), so it may be replaced by the platform / stream title. */
+  autoNamed?: boolean
 }
 export interface Measurement {
   id: string; ts: number; locationId: string; cameraId: string; count: number
@@ -56,7 +58,7 @@ export interface Settings {
   thresholds: Thresholds
   demoMode: boolean
   gridRows: number; gridCols: number
-  modelBase: 'yolo-640' | 'yolo-960' | 'yolo-640-tiled' | 'lite_mobilenet_v2' | 'mobilenet_v2'
+  modelBase: 'auto' | 'yolo-640' | 'yolo-960' | 'yolo-640-tiled' | 'lite_mobilenet_v2' | 'mobilenet_v2'
   smoothCounts: boolean
   detectorVersion?: number
   minConfidence: number

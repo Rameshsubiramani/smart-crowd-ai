@@ -112,7 +112,7 @@ try {
     const sel = `[data-testid="direct-${id}-count"], [data-testid="det-undefined-count"], [data-testid="direct-${id}"] [data-count]`
     await page.waitForFunction((id) => !!document.querySelector(`[data-testid="direct-${id}-count"]`) || !!document.querySelector(`[data-testid="direct-${id}"] [data-count]`), id, { timeout: 60000 }).catch(() => {})
     const txt = await page.locator(`[data-testid="direct-${id}-count"]`).innerText().catch(() => '') || await page.locator(`[data-testid="direct-${id}"] [data-count]`).innerText().catch(() => '')
-    ok(`IP camera opened directly in browser with AI count (${i ? 'MP4/WebM' : 'JPEG snapshot'})`, /PEOPLE \d+/.test(txt), txt)
+    ok(`IP camera opened directly in browser with AI count (${i ? 'MP4/WebM' : 'JPEG snapshot'})`, /PEOPLE( NOW)? \d+/.test(txt), txt)
     if (!i) { await page.getByTestId(`tile-${id}`).scrollIntoViewIfNeeded(); await shot(page, '06-ip-camera-direct-browser') }
   }
   await page.getByTestId('add-cctv').click(); const rt = (await page.locator('[data-testid^="tile-T"]').last().getAttribute('data-testid')).replace('tile-', '')
